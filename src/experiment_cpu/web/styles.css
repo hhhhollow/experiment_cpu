@@ -1,0 +1,1057 @@
+/* ==========================================================================
+   Procedural Hardware Modeling Stylesheet
+   Pure physical 3-board Computer Organization Trainer Box on a lab desk
+   ========================================================================== */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, #2b241d 0%, #171310 68%, #0d0b09 100%);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+}
+
+/* Lab Desk Surface (subtle woodgrain / matte bench texture) */
+.bench {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 220, 175, 0.012) 0px,
+      rgba(255, 220, 175, 0.012) 2px,
+      transparent 2px,
+      transparent 9px
+    );
+}
+.bench.dragging { cursor: grabbing; }
+
+.camera-rig {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* ==========================================================================
+   Aluminum Suitcase Enclosure (1040 x 1380 logical hardware units)
+   ========================================================================== */
+.suitcase {
+  width: 1040px;
+  height: 1380px;
+  position: relative;
+  border-radius: 22px;
+  padding: 26px;
+  background: linear-gradient(145deg, #d7dce2 0%, #9fa7b0 28%, #777f88 55%, #b8c0c8 82%, #687078 100%);
+  box-shadow:
+    0 34px 90px rgba(0, 0, 0, 0.85),
+    0 10px 28px rgba(0, 0, 0, 0.65),
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.55);
+}
+
+/* Inner brushed aluminum rim */
+.suitcase::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 15px;
+  border: 3px solid #2b3036;
+  background: #171a1e;
+  box-shadow: inset 0 6px 20px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+/* Metallic corner reinforcements */
+.case-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #e5e9ee 0%, #8f98a2 55%, #5f6770 100%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.45);
+  pointer-events: none;
+  z-index: 2;
+}
+.case-corner.tl { top: 2px; left: 2px; border-top-left-radius: 20px; }
+.case-corner.tr { top: 2px; right: 2px; border-top-right-radius: 20px; }
+.case-corner.bl { bottom: 2px; left: 2px; border-bottom-left-radius: 20px; }
+.case-corner.br { bottom: 2px; right: 2px; border-bottom-right-radius: 20px; }
+
+/* Side metal latches & hinges */
+.case-latch {
+  position: absolute;
+  background: linear-gradient(90deg, #646c75, #d5dbe2 45%, #828a94 85%, #4d545c);
+  border: 1px solid #353b42;
+  border-radius: 4px;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+  pointer-events: none;
+}
+.case-latch.left-top  { left: -12px; top: 340px; width: 14px; height: 110px; }
+.case-latch.left-bot  { left: -12px; top: 960px; width: 14px; height: 110px; }
+.case-latch.right-main{ right: -16px; top: 610px; width: 18px; height: 165px; border-radius: 5px; }
+
+/* Warm amber fiberglass/bakelite baseplate inside the suitcase */
+.bakelite-bed {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 40%, #c9942c 0%, #a8761c 62%, #865a12 100%);
+  box-shadow:
+    inset 0 8px 24px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 2px #47320d;
+  overflow: visible;
+  z-index: 3;
+}
+
+/* ==========================================================================
+   Individual Green Solder-Mask PCB Boards (C, B, A)
+   ========================================================================== */
+.pcb {
+  position: absolute;
+  left: 24px;
+  width: 940px;
+  border-radius: 5px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 18%, rgba(0,0,0,0.12) 100%),
+    linear-gradient(135deg, #0d7a47 0%, #09693c 48%, #075933 100%);
+  border: 2px solid #043e23;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.62),
+    0 2px 4px rgba(0, 0, 0, 0.7),
+    inset 0 1px 1px rgba(152, 255, 200, 0.28);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+
+.pcb-c { top: 118px; height: 334px; z-index: 6; }
+.pcb-b { top: 506px; height: 364px; z-index: 7; }
+.pcb-a { top: 922px; height: 394px; z-index: 8; }
+
+/* Unplugged C-BOARD physically shifts upward off its Eurocard connector & dims */
+.pcb-c.unplugged {
+  transform: translateY(-14px);
+  filter: saturate(0.75) brightness(0.84);
+}
+
+/* PCB copper trace SVG layer */
+.pcb-traces {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Silkscreen callout leader lines (white crisp PCB markings) */
+.pcb-silk-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 14;
+}
+
+/* Silkscreen Typography */
+.silk {
+  position: absolute;
+  color: rgba(244, 255, 248, 0.94);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgba(0, 30, 14, 0.72);
+  white-space: nowrap;
+  z-index: 15;
+}
+.silk-title {
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: rgba(244, 255, 248, 0.92);
+}
+.silk-sub  { font-size: 14px; letter-spacing: 0.8px; }
+.silk-sm   { font-size: 10.5px; }
+.silk-xs   { font-size: 9px; color: rgba(235, 250, 240, 0.88); }
+.silk-tiny { font-size: 8px; color: rgba(220, 246, 230, 0.82); letter-spacing: 0; }
+.silk-bar  { text-decoration: overline; }
+.silk-vert {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+/* Decorative static jumper headers (e.g. B-board TX3..TX8, TX13, TX15; A-board TX5..TX7; C-board TX1..TX3) */
+.static-jmp {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 15;
+}
+.static-jmp .sj-base {
+  position: absolute;
+  inset: 2px;
+  border-radius: 2px;
+  background: linear-gradient(145deg, #2d323a, #111418);
+  border: 1px solid #4b5563;
+  box-shadow: 0 2px 3px rgba(0,0,0,0.65);
+}
+.static-jmp .sj-pin {
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  background: #facc15;
+  border-radius: 1px;
+}
+
+/* Pin test header block (e.g. C-board P12..P7) */
+.pin-header-block {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(3, 8px);
+  grid-template-rows: repeat(2, 8px);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(240, 255, 245, 0.7);
+  background: rgba(6, 46, 26, 0.75);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 15;
+}
+.pin-header-block span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #182026 35%, #d1d5db 40%, #9ca3af 100%);
+  display: block;
+}
+
+/* Mounting Screws with Red Insulating Washers */
+.screw {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #b42620 55%, #7c1512 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.55);
+  pointer-events: none;
+}
+.screw::after {
+  content: "+";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f3f6f9 0%, #aeb6bf 55%, #656e78 100%);
+  color: #464e57;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.8);
+}
+
+/* ==========================================================================
+   64-Pin Eurocard Board-to-Board Connectors (Cream/Beige DIN41612)
+   ========================================================================== */
+.euro-conn {
+  position: absolute;
+  left: 332px;
+  width: 320px;
+  height: 36px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f1ece1 0%, #dcd4c3 55%, #bfb6a2 100%);
+  border: 1.5px solid #8a8270;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+}
+.euro-conn .conn-pins {
+  width: 280px;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #b8c0c8 0px, #e8edf2 2px, #4c5258 3px, #4c5258 8.75px);
+  border-radius: 1px;
+}
+.euro-conn .conn-code {
+  font-family: ui-monospace, monospace;
+  font-size: 9px;
+  color: #5c5446;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+/* Clickable C-B Connector: physically plugs / unplugs C-BOARD! */
+.euro-conn.cb-toggle {
+  top: 454px;
+  height: 44px;
+  cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s, transform 0.25s;
+}
+.euro-conn.cb-toggle:hover {
+  border-color: #facc15;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.55), 0 4px 10px rgba(0,0,0,0.6);
+}
+.euro-conn.cb-toggle .conn-gap {
+  width: 274px;
+  height: 0px;
+  background: repeating-linear-gradient(90deg, #d4af37 0px, #f7df87 2px, #241908 3px, #241908 8.75px);
+  transition: height 0.3s ease;
+  margin: 1px 0;
+}
+.euro-conn.cb-toggle.unplugged .conn-gap {
+  height: 11px;
+}
+
+.euro-conn.ba-fixed {
+  top: 874px;
+  height: 44px;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   3D Molded DIP Integrated Circuits (74LS181, 74LS299, M2114, 74LS273, etc.)
+   ========================================================================== */
+.ic {
+  position: absolute;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #32363c 0%, #1c1f23 45%, #121417 100%);
+  border: 1px solid #0b0c0e;
+  box-shadow:
+    0 5px 10px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+/* Pin 1 semicircular notch on left edge */
+.ic::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 12px;
+  border-radius: 0 6px 6px 0;
+  background: #0b0d0f;
+  box-shadow: inset -1px 0 1px rgba(255,255,255,0.12);
+}
+/* Metallic silver DIP legs top & bottom */
+.ic-legs-top, .ic-legs-bot {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  height: 5px;
+  background: repeating-linear-gradient(90deg, #dfe4ea 0px, #9ea6b0 3px, transparent 3px, transparent 8px);
+}
+.ic-legs-top { top: -5px; }
+.ic-legs-bot { bottom: -5px; }
+
+.ic-part {
+  font-family: ui-monospace, monospace;
+  font-size: 8.8px;
+  color: rgba(215, 222, 230, 0.76);
+  letter-spacing: 0.25px;
+  line-height: 1.15;
+}
+.ic-big .ic-part { font-size: 12px; color: rgba(226, 232, 240, 0.78); }
+.ic-ref {
+  position: absolute;
+  bottom: -15px;
+  left: 2px;
+  font-family: ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: rgba(235, 252, 240, 0.85);
+}
+
+/* ==========================================================================
+   4 x Cyan TEXTOOL ZIF Sockets + 2816 EEPROM Chips (JY32-ICBoard1)
+   ========================================================================== */
+.zif-daughter {
+  position: absolute;
+  left: 16px;
+  top: -76px;
+  width: 444px;
+  height: 174px;
+  border-radius: 5px;
+  background: linear-gradient(155deg, #10844e 0%, #09693d 65%, #075430 100%);
+  border: 2px solid #043e23;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(160,255,210,0.3);
+  z-index: 15;
+}
+.zif-socket {
+  position: absolute;
+  top: -14px;
+  width: 82px;
+  height: 128px;
+  border-radius: 5px;
+  background: linear-gradient(160deg, #43c0dc 0%, #2498b8 55%, #16728c 100%);
+  border: 1.5px solid #0e4e61;
+  box-shadow:
+    0 10px 18px rgba(0, 0, 0, 0.65),
+    inset 0 2px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.zif-socket:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 24px rgba(0, 0, 0, 0.72), 0 0 16px rgba(56, 189, 248, 0.7);
+}
+/* ZIF locking lever */
+.zif-lever {
+  position: absolute;
+  top: -26px;
+  left: 8px;
+  width: 5px;
+  height: 30px;
+  background: linear-gradient(90deg, #9fb0ba, #f1f5f9, #6b7c86);
+  border-radius: 2px;
+}
+.zif-lever::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #67e8f9, #0891b2 65%, #164e63 100%);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+/* 2816 DIP chip seated inside ZIF */
+.zif-chip {
+  position: absolute;
+  left: 15px;
+  top: 18px;
+  width: 50px;
+  height: 82px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #2c3036 0%, #15171a 100%);
+  border: 1px solid #090a0c;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 3px 6px rgba(0,0,0,0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.zif-sticker {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #e8e4da);
+  border: 1.5px solid #dc2626;
+  color: #111827;
+  font-weight: 900;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.45);
+}
+
+/* ==========================================================================
+   3D Tactile Self-Locking Push-Button Switches (PS-22F03 Cream & Blue)
+   ========================================================================== */
+.hw-switch {
+  position: absolute;
+  width: 28px;
+  height: 44px;
+  cursor: pointer;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* Status LED integrated right above each latching switch (high-contrast ruby red) */
+.hw-switch .sw-mini-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-bottom: 3px;
+  background: radial-gradient(circle at 35% 30%, #6e1f1f, #360b0b 75%);
+  border: 1px solid #1f0909;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.75);
+  transition: all 0.08s ease;
+}
+.hw-switch.led-on .sw-mini-led,
+.hw-switch.led-c .sw-mini-led {
+  background: radial-gradient(circle at 35% 30%, #ffffff 5%, #ff8a8a 34%, #ef4444 75%, #b91c1c 100%);
+  border-color: #fecaca;
+  box-shadow: 0 0 8px 3px #f87171, 0 0 18px 6px rgba(239, 68, 68, 0.85);
+}
+
+/* Outer cream rectangular shroud */
+.hw-switch .sw-housing {
+  width: 25px;
+  height: 30px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #dcd7cb 0%, #c6bfb0 60%, #9f9888 100%);
+  border: 1px solid #6b6457;
+  box-shadow:
+    0 5px 8px rgba(0, 0, 0, 0.62),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+/* Inner raised tactile plunger (pops OUT = 0, locks IN = 1) */
+.hw-switch .sw-cap {
+  width: 17px;
+  height: 21px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #faf7f0 0%, #ede7da 55%, #d6cfc0 100%);
+  border: 1px solid #8c8475;
+  box-shadow:
+    0 4px 4px rgba(0, 0, 0, 0.45),
+    inset 0 2px 1px rgba(255, 255, 255, 0.95);
+  transform: translateY(-2px);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.08s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hw-switch .sw-cap::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(0,0,0,0.06), rgba(255,255,255,0.6), rgba(0,0,0,0.08));
+}
+.hw-switch:hover .sw-housing {
+  border-color: #fde047;
+}
+/* Depressed / Latched = 1 state! */
+.hw-switch.latched .sw-cap {
+  transform: translateY(2px) scale(0.93);
+  background: linear-gradient(180deg, #d7d1c3 0%, #e5dfd1 100%);
+  border-color: #ef4444;
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.45),
+    0 0 6px rgba(239, 68, 68, 0.55);
+}
+
+.hw-switch .sw-lbl {
+  margin-top: 4px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(244, 255, 248, 0.95);
+  text-shadow: 0 1px 0 rgba(0, 28, 12, 0.8);
+  white-space: nowrap;
+}
+
+/* Momentary Blue Push Buttons (K = KQD, C = CLR) */
+.hw-btn-blue {
+  position: absolute;
+  width: 34px;
+  height: 36px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #3b424c 0%, #1e232a 100%);
+  border: 1.5px solid #101318;
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255,255,255,0.18);
+  cursor: pointer;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hw-btn-blue .blue-cap {
+  width: 21px;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 65%, #1e3a8a 100%);
+  border: 1px solid #60a5fa;
+  box-shadow:
+    0 4px 5px rgba(0, 0, 0, 0.55),
+    inset 0 2px 2px rgba(191, 219, 254, 0.65);
+  transform: translateY(-2px);
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+}
+.hw-btn-blue:hover { border-color: #60a5fa; }
+.hw-btn-blue.pressed .blue-cap,
+.hw-btn-blue:active .blue-cap {
+  transform: translateY(2px) scale(0.92);
+  box-shadow: inset 0 3px 6px rgba(0,0,0,0.65);
+}
+
+/* Square Tactile Buttons (DP, K40, INTR) */
+.hw-btn-sq {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #e7e2d7 0%, #bdb6a7 100%);
+  border: 1.5px solid #696357;
+  box-shadow: 0 5px 9px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.9);
+  cursor: pointer;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hw-btn-sq .sq-cap {
+  width: 19px;
+  height: 19px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #faf7f0 0%, #ddd6c7 100%);
+  border: 1px solid #8a8275;
+  box-shadow: 0 3px 4px rgba(0,0,0,0.45), inset 0 1px 1px #fff;
+  transform: translateY(-1.5px);
+  transition: transform 0.07s ease, box-shadow 0.07s ease;
+}
+.hw-btn-sq.dark-cap .sq-cap {
+  background: linear-gradient(180deg, #4b5563 0%, #1f2937 100%);
+  border-color: #111827;
+}
+.hw-btn-sq:hover { border-color: #fde047; }
+.hw-btn-sq.latched .sq-cap,
+.hw-btn-sq.pressed .sq-cap,
+.hw-btn-sq:active .sq-cap {
+  transform: translateY(2px) scale(0.91);
+  box-shadow: inset 0 3px 5px rgba(0,0,0,0.55);
+}
+.hw-btn-sq.latched {
+  box-shadow: 0 4px 8px rgba(0,0,0,0.65), 0 0 10px rgba(239, 68, 68, 0.7);
+  border-color: #ef4444;
+}
+
+/* Orange 4-Pin Power Connector (click to power-cycle box!) */
+.power-plug {
+  position: absolute;
+  right: 16px;
+  top: 32px;
+  width: 26px;
+  height: 54px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #ea580c 0%, #fb923c 45%, #c2410c 100%);
+  border: 1.5px solid #7c2d12;
+  box-shadow: 0 5px 10px rgba(0,0,0,0.65), inset 0 1px 1px rgba(255,237,213,0.6);
+  cursor: pointer;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  align-items: center;
+  padding: 4px 0;
+  transition: transform 0.14s ease;
+}
+.power-plug::after {
+  content: "";
+  position: absolute;
+  inset: 5px 5px;
+  background: repeating-linear-gradient(180deg, #fed7aa 0px, #ea580c 6px, #9a3412 10px);
+  border-radius: 2px;
+  opacity: 0.55;
+}
+.power-plug:hover {
+  transform: translateX(2px);
+  box-shadow: 0 0 14px rgba(251, 146, 60, 0.8), 0 5px 10px rgba(0,0,0,0.65);
+}
+
+/* ==========================================================================
+   3D Movable Jumpers (Gold 3-Pin Headers + Black Shunt Cap)
+   ========================================================================== */
+.hw-jumper {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  z-index: 23;
+}
+.hw-jumper .pin {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 55%, #854d0e 100%);
+  box-shadow: 0 0 0 2px #14171c, 0 2px 3px rgba(0,0,0,0.7);
+}
+/* L-shaped 3-pin header (vertical vs horizontal) */
+.hw-jumper.vh .p-corner { left: 6px;  top: 17px; }
+.hw-jumper.vh .p-top    { left: 6px;  top: 5px;  }
+.hw-jumper.vh .p-right  { left: 18px; top: 17px; }
+
+/* Linear 3-pin header (left vs right) */
+.hw-jumper.lr .p-left   { left: 2px;  top: 12px; }
+.hw-jumper.lr .p-mid    { left: 12px; top: 12px; }
+.hw-jumper.lr .p-right  { left: 22px; top: 12px; }
+
+/* Glossy black jumper shunt cap bridging the 2 active pins */
+.hw-jumper .shunt {
+  position: absolute;
+  border-radius: 2.5px;
+  background: linear-gradient(145deg, #3b414a 0%, #171a20 55%, #0c0e12 100%);
+  border: 1px solid #6b7280;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.28);
+  transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hw-jumper:hover .shunt {
+  border-color: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 3px 6px rgba(0,0,0,0.8);
+}
+
+/* Shunt positions */
+.hw-jumper.vh.pos-vertical   .shunt { left: 3px;  top: 2px;  width: 12px; height: 24px; }
+.hw-jumper.vh.pos-horizontal .shunt { left: 3px;  top: 14px; width: 24px; height: 12px; }
+.hw-jumper.lr.pos-left       .shunt { left: 0px;  top: 9px;  width: 20px; height: 12px; }
+.hw-jumper.lr.pos-right      .shunt { left: 10px; top: 9px;  width: 20px; height: 12px; }
+
+/* ==========================================================================
+   Realistic Diffused LEDs (Rectangular Yellow Banks & Domed Round LEDs)
+   ========================================================================== */
+.led-rect {
+  position: absolute;
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #b0a24b 0%, #86782a 55%, #5e531b 100%);
+  border: 1px solid #3c3612;
+  box-shadow: inset 0 2px 3px rgba(255, 250, 205, 0.3), 0 2px 3px rgba(0,0,0,0.55);
+  transition: background 0.05s, box-shadow 0.05s;
+  pointer-events: none;
+  z-index: 16;
+}
+.led-rect.on {
+  background: linear-gradient(180deg, #ffffff 0%, #fef08a 40%, #facc15 100%);
+  border-color: #fef9c3;
+  box-shadow:
+    0 0 8px 3px #fde047,
+    0 0 20px 6px rgba(250, 204, 21, 0.85),
+    inset 0 0 4px #fff;
+}
+
+.led-round {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.6), inset 2px 2px 3px rgba(255,255,255,0.35);
+  transition: background 0.06s, box-shadow 0.06s;
+  pointer-events: none;
+  z-index: 16;
+}
+.led-round.red    { background: radial-gradient(circle at 35% 30%, #992626, #5c1010 75%); }
+.led-round.yellow { background: radial-gradient(circle at 35% 30%, #998b2e, #594f13 75%); }
+.led-round.green  { background: radial-gradient(circle at 35% 30%, #277a42, #114521 75%); }
+.led-round.amber  { background: radial-gradient(circle at 35% 30%, #9a6020, #59330c 75%); }
+
+.led-round.red.on {
+  background: radial-gradient(circle at 35% 30%, #fff 6%, #fca5a5 38%, #ef4444 100%);
+  box-shadow: 0 0 9px 3px #f87171, 0 0 22px 7px rgba(239, 68, 68, 0.85);
+}
+.led-round.yellow.on {
+  background: radial-gradient(circle at 35% 30%, #fff 6%, #fef08a 40%, #eab308 100%);
+  box-shadow: 0 0 9px 3px #fde047, 0 0 22px 7px rgba(250, 204, 21, 0.85);
+}
+.led-round.green.on {
+  background: radial-gradient(circle at 35% 30%, #fff 6%, #86efac 38%, #22c55e 100%);
+  box-shadow: 0 0 10px 3px #4ade80, 0 0 24px 8px rgba(34, 197, 94, 0.9);
+}
+.led-round.amber.on {
+  background: radial-gradient(circle at 35% 30%, #fff 6%, #fde68a 40%, #f59e0b 100%);
+  box-shadow: 0 0 9px 3px #fbbf24, 0 0 20px 6px rgba(245, 158, 11, 0.85);
+}
+
+/* ==========================================================================
+   Red Oscilloscope Test Pin Turrets (T4..T1, CN+8, CY, AR0, BUS0)
+   ========================================================================== */
+.test-pin {
+  position: absolute;
+  width: 14px;
+  height: 18px;
+  border-radius: 50% 50% 42% 42%;
+  background: radial-gradient(circle at 38% 28%, #f87171 0%, #dc2626 52%, #7f1d1d 100%);
+  border: 1.5px solid #450a0a;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255,255,255,0.45);
+  cursor: crosshair;
+  z-index: 24;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.test-pin::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e5e7eb;
+  box-shadow: inset 0 1px 1px #000;
+}
+.test-pin:hover {
+  transform: scale(1.22);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.85);
+}
+.test-pin.ch1 {
+  box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15;
+}
+.test-pin.ch2 {
+  box-shadow: 0 0 0 3px #22d3ee, 0 0 14px #22d3ee;
+}
+.test-pin.ch1.ch2 {
+  box-shadow: 0 0 0 3px #facc15, 0 0 0 6px #22d3ee;
+}
+
+/* Passive decorative ceramic capacitors & resistor networks */
+.cap {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 45% 45% 40% 40%;
+  background: radial-gradient(circle at 35% 30%, #fbbf24, #d97706 70%, #92400e 100%);
+  box-shadow: 0 2px 3px rgba(0,0,0,0.5);
+  pointer-events: none;
+}
+.res-pack {
+  position: absolute;
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #334155, #0f172a);
+  border: 1px solid #475569;
+  pointer-events: none;
+}
+
+/* Live Probe Cable Overlay */
+.cable-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* ==========================================================================
+   Floating Physical Bench Instruments (Oscilloscope & 2816 Programmer)
+   ========================================================================== */
+.hidden { display: none !important; }
+
+.instrument-float {
+  position: fixed;
+  z-index: 100;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #383f49 0%, #232830 55%, #181c22 100%);
+  border: 2px solid #4d5663;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #e5e7eb;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.scope-unit {
+  right: 22px;
+  bottom: 22px;
+  width: 472px;
+}
+
+.inst-bezel { padding: 10px 12px 12px; }
+
+.inst-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  cursor: move;
+}
+.inst-brand {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #cbd5e1;
+}
+.inst-freq {
+  font-size: 10.5px;
+  color: #7dd3fc;
+}
+.inst-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #525d6b;
+  background: #1b2028;
+  color: #cbd5e1;
+  font-size: 16px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.inst-close:hover { background: #dc2626; color: #fff; border-color: #f87171; }
+
+.crt-frame {
+  border-radius: 8px;
+  padding: 4px;
+  background: #0c1214;
+  border: 2px solid #161b21;
+  box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.9);
+}
+#scopeCanvas {
+  display: block;
+  width: 100%;
+  height: 220px;
+  border-radius: 5px;
+}
+
+.scope-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.scope-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.scope-row label, .scope-cursors label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: #9ca3af;
+}
+.ch1-lbl { color: #facc15 !important; }
+.ch2-lbl { color: #22d3ee !important; }
+
+.scope-panel select, .prog-bar input, .cm-field-grid select, .cm-field-grid input {
+  background: #11151b;
+  color: #f1f5f9;
+  border: 1px solid #3f4856;
+  border-radius: 5px;
+  padding: 4px 6px;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+}
+.scope-cursors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.scope-cursors input[type="range"] { width: 100%; }
+
+.scope-readout {
+  background: #0f141a;
+  border: 1px solid #2e3744;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#deltaTLabel { font-size: 12.5px; font-weight: 800; color: #4ade80; }
+.scope-sub { font-size: 10.5px; color: #94a3b8; line-height: 1.4; }
+
+/* 2816 Programmer Modal */
+.programmer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.prog-unit {
+  position: relative;
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.prog-body { display: flex; flex-direction: column; gap: 8px; }
+.prog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.prog-bar input { width: 78px; margin-left: 3px; }
+#cmEditAddr { width: 42px; }
+#cmEditLabel { width: 108px; }
+.prog-bar button {
+  background: #27303c;
+  color: #f1f5f9;
+  border: 1px solid #4b5563;
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.prog-bar button:hover { border-color: #38bdf8; }
+.prog-bar .btn-burn { background: #15803d; border-color: #22c55e; font-weight: 700; }
+.prog-bar .btn-restore { background: #7f1d1d; border-color: #ef4444; }
+
+.cm-field-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.cm-field-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: #9ca3af;
+}
+.prog-table-wrap {
+  max-height: 290px;
+  overflow-y: auto;
+  border: 1px solid #333c48;
+  border-radius: 6px;
+  background: #0e1218;
+}
+.prog-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.prog-tbl th, .prog-tbl td {
+  border-bottom: 1px solid #222934;
+  padding: 4px 6px;
+  text-align: center;
+}
+.prog-tbl th {
+  position: sticky;
+  top: 0;
+  background: #171d26;
+  color: #94a3b8;
+}
+.prog-tbl tr:hover { background: rgba(56, 189, 248, 0.12); cursor: pointer; }
+.prog-tbl tr.active-row { background: rgba(250, 204, 21, 0.2); color: #fef08a; }
+
+/* Subtle Hardware Feedback Toast */
+.hw-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(12, 16, 22, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef3c7;
+  padding: 6px 14px;
+  border-radius: 99px;
+  font-family: ui-monospace, "SF Mono", "PingFang SC", sans-serif;
+  font-size: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: 200;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.65);
+}
+.hw-toast.show { opacity: 1; }
+.hw-toast.warn { border-color: #ef4444; color: #fecaca; background: rgba(69, 10, 10, 0.95); }

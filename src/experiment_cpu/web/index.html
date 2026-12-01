@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>计算机组成原理实验箱</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Full-screen Lab Bench: ONLY the physical 3-board experiment box -->
+  <div class="bench" id="bench">
+    <div class="camera-rig" id="cameraRig">
+      <!-- Aluminum Suitcase Enclosure modeled directly after the real 3-board trainer -->
+      <div class="suitcase" id="suitcase">
+        <div class="case-corner tl"></div>
+        <div class="case-corner tr"></div>
+        <div class="case-corner bl"></div>
+        <div class="case-corner br"></div>
+        <div class="case-latch left-top"></div>
+        <div class="case-latch left-bot"></div>
+        <div class="case-latch right-main"></div>
+
+        <!-- Warm phenolic bakelite mounting baseplate -->
+        <div class="bakelite-bed" id="bakeliteBed">
+          <!-- Procedural C-BOARD, B-BOARD, A-BOARD + Eurocard connectors rendered here -->
+        </div>
+
+        <!-- Live SVG probe cable overlay connecting bench oscilloscope to board pins -->
+        <svg class="cable-overlay" id="cableOverlay" viewBox="0 0 1040 1380" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Physical Bench Dual-Trace Oscilloscope (appears ONLY when user clips a probe on a pin) -->
+  <div class="instrument-float scope-unit hidden" id="scopeUnit">
+    <div class="inst-bezel">
+      <div class="inst-header" id="scopeDragHandle">
+        <span class="inst-brand">DSO-200M · 双踪示波器</span>
+        <span class="inst-freq" id="scopeFreqTag">—</span>
+        <button class="inst-close" id="btnCloseScope" title="拔下探头并收起示波器">×</button>
+      </div>
+      <div class="crt-frame">
+        <canvas id="scopeCanvas" width="440" height="220"></canvas>
+      </div>
+      <div class="scope-panel">
+        <div class="scope-row">
+          <label class="ch1-lbl">CH1
+            <select id="scopeCh1">
+              <option value="T1">T1</option>
+              <option value="T2">T2</option>
+              <option value="T3">T3</option>
+              <option value="T4" selected>T4</option>
+              <option value="CN+8">CN+8</option>
+              <option value="CY">CY</option>
+              <option value="AR0">AR0</option>
+              <option value="BUS0">BUS0</option>
+            </select>
+          </label>
+          <label class="ch2-lbl">CH2
+            <select id="scopeCh2">
+              <option value="T1">T1</option>
+              <option value="T2">T2</option>
+              <option value="T3">T3</option>
+              <option value="T4">T4</option>
+              <option value="CN+8" selected>CN+8</option>
+              <option value="CY">CY</option>
+              <option value="AR0">AR0</option>
+              <option value="BUS0">BUS0</option>
+            </select>
+          </label>
+          <label>TIME/DIV
+            <select id="scopeTimebase">
+              <option value="20">20 ns</option>
+              <option value="50">50 ns</option>
+              <option value="100" selected>100 ns</option>
+              <option value="200">200 ns</option>
+              <option value="500">500 ns</option>
+              <option value="1000">1 μs</option>
+              <option value="50000">50 μs</option>
+              <option value="200000000">200 ms</option>
+            </select>
+          </label>
+        </div>
+        <div class="scope-cursors">
+          <label class="ch1-lbl">A: <span id="curALabel">0.0 ns</span>
+            <input type="range" id="curASlider" min="0" max="1000" value="0" />
+          </label>
+          <label class="ch2-lbl">B: <span id="curBLabel">0.0 ns</span>
+            <input type="range" id="curBSlider" min="0" max="1000" value="0" />
+          </label>
+        </div>
+        <div class="scope-readout">
+          <span id="deltaTLabel">Δt = 0.0 ns</span>
+          <span class="scope-sub" id="scopeHint"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Physical 2816 EEPROM Programmer (appears ONLY when user clicks a blue ZIF chip on C-BOARD) -->
+  <div class="programmer-backdrop hidden" id="progBackdrop">
+    <div class="instrument-float prog-unit" id="progUnit">
+      <div class="inst-bezel">
+        <div class="inst-header">
+          <span class="inst-brand">2816 EEPROM 芯片写入仪（4 × 2K×8 控制存储器）</span>
+          <button class="inst-close" id="btnCloseProg" title="关闭写入仪">×</button>
+        </div>
+        <div class="prog-body">
+          <div class="prog-bar">
+            <label>μAR(Hex) <input id="cmEditAddr" type="text" value="1D" maxlength="2" /></label>
+            <label>32位微指令(Hex) <input id="cmEditHex" type="text" value="00000000" maxlength="8" /></label>
+            <label>注释 <input id="cmEditLabel" type="text" placeholder="如 ADD" /></label>
+            <button id="btnCmLoadAddr">读出</button>
+            <button class="btn-burn" id="btnCmBurn">写入 2816</button>
+            <button class="btn-restore" id="btnCmReset">恢复图2-13出厂</button>
+          </div>
+          <div class="cm-field-grid" id="cmFieldGrid"></div>
+          <div class="prog-table-wrap">
+            <table class="prog-tbl">
+              <thead>
+                <tr><th>μAR</th><th>片1(31-24)</th><th>片2(23-16)</th><th>片3(15-8)</th><th>片4(7-0)</th><th>微指令功能</th></tr>
+              </thead>
+              <tbody id="cmTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal subtle physical feedback toast (only appears transiently on contention / jumper click) -->
+  <div class="hw-toast" id="hwToast"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
