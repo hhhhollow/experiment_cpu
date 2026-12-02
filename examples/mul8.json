@@ -1,0 +1,61 @@
+{
+  "format": "experiment_cpu_2816_rom_v1",
+  "replace_all": false,
+  "rows": [
+    {
+      "addr": 31,
+      "hex": "00080F62",
+      "label": "SW(F7H) → R3"
+    },
+    {
+      "addr": 98,
+      "hex": "381CC060",
+      "label": "0 → R0"
+    },
+    {
+      "addr": 96,
+      "hex": "009005E1",
+      "label": "R2 → DR2，清 CY，判 R1L"
+    },
+    {
+      "addr": 99,
+      "hex": "00680064",
+      "label": "R0 → DR1"
+    },
+    {
+      "addr": 100,
+      "hex": "901CC0E1",
+      "label": "R0 + R2 → CY:R0"
+    },
+    {
+      "addr": 97,
+      "hex": "00044065",
+      "label": "CY → R0 右移 → TL-R"
+    },
+    {
+      "addr": 101,
+      "hex": "00004866",
+      "label": "TL-R → R1 右移"
+    },
+    {
+      "addr": 102,
+      "hex": "00001F68",
+      "label": "R3 + 1 → R3"
+    },
+    {
+      "addr": 104,
+      "hex": "00000669",
+      "label": "判 R3 溢出"
+    },
+    {
+      "addr": 105,
+      "hex": "00000060",
+      "label": "进入下一位"
+    },
+    {
+      "addr": 109,
+      "hex": "01080F55",
+      "label": "SW → R3，撤销 OF，返回公操作"
+    }
+  ]
+}

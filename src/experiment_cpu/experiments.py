@@ -178,7 +178,7 @@ EXPERIMENTS: list[dict[str, Any]] = [
                 "steps": [
                     "写地址号入内存：置 B板 TX11 水平（AR 计数+1），B板 TX9 右位（图 2-7 中 U18 接 U14 Pin3 /(T3·WE)，仅在写操作 T3 时刻将 AR 送总线），关闭 SW→BUS，CS=1, WE=1, LDAR=1，DP=0，按 K 连续写入（每单元存入其地址号）。",
                     "高频连续读出：改 WE=0（此时 /(T3·WE) 恒高，U18 自动断开浮空，无需拔动 B板 TX9；保持 CS=1, LDAR=1, SW→BUS=0, DP=0），置 A板 TX1/TX2 水平（高频），按 K 启动连续读出。",
-                    "打开「双踪示波器」：CH1 接 AR0，CH2 接 BUS0，时基 100ns/div，自行移动 A/B 光标测量 AR0 跳变到 BUS0 跳变的模拟读出时间 tA（芯片手册典型值模型约 200 ns）。",
+                    "打开「双踪示波器」：CH1 接 AR0，CH2 接 BUS0，时基 100ns/div，自行移动 A/B 光标测量 AR0 跳变到 BUS0 跳变的模拟读出时间 tA（OKI MSM2114L-2 手册最大访问时间参数 200 ns）。",
                 ],
             },
             {
@@ -237,6 +237,7 @@ EXPERIMENTS: list[dict[str, Any]] = [
         "boards": "A板 + B板 + C板（三板联机，A板 TX8 水平！）",
         "c_board": True,
         "required_jumpers": {
+            "A_TX": "horizontal",
             "A_TX8": "horizontal",
             "A_TX9": "left",
             "A_TX3": "vertical",
@@ -290,6 +291,7 @@ EXPERIMENTS: list[dict[str, Any]] = [
         "boards": "A板 + B板 + C板（完整实验模型机运行程序）",
         "c_board": True,
         "required_jumpers": {
+            "A_TX": "horizontal",
             "A_TX8": "horizontal",
             "A_TX9": "left",
             "A_TX3": "vertical",

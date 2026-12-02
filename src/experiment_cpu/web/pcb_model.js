@@ -18,24 +18,41 @@ export const DATA_SWITCH_NAMES = ["SW7", "SW6", "SW5", "SW4", "SW3", "SW2", "SW1
 export const ENCODER_SWITCH_NAMES = ["L6", "L5", "L4", "L3", "L2", "L1", "L0"];
 
 export const JUMPER_META = {
-  A_TX8:  { label: "TX8",  kind: "vh", tip: "A板 TX8: 垂直=A板手动开关控(实验1-4) / 水平=C板微程序控(实验5-6)" },
+  // A-BOARD (10 jumpers)
+  A_TX1:  { label: "TX1",  kind: "vh", tip: "A板 TX1 主频选择: 同垂直=低频(~2Hz) / 一竖一横=中频(~5kHz) / 同水平=高频(~500kHz)" },
+  A_TX2:  { label: "TX2",  kind: "vh", tip: "A板 TX2 主频选择: 同垂直=低频(~2Hz) / 一竖一横=中频(~5kHz) / 同水平=高频(~500kHz)" },
   A_TX3:  { label: "TX3",  kind: "vh", tip: "A板 TX3 (DZ 单指令): 垂直=单指令停机有效 / 水平=断开 DZ" },
   A_TX4:  { label: "TX4",  kind: "vh", tip: "A板 TX4 (TJ 停机): 垂直=停机指令 TJ 有效 / 水平=断开 TJ" },
+  A_TX5:  { label: "TX5",  kind: "vh", tip: "T4 垂直接 U10，水平上拉至 +5 V" },
+  A_TX6:  { label: "TX6",  kind: "vh", tip: "T3 垂直接 U10，水平上拉至 +5 V" },
+  A_TX7:  { label: "TX7",  kind: "vh", tip: "T2 垂直接 U10，水平上拉至 +5 V" },
+  A_TX8:  { label: "TX8",  kind: "vh", tip: "A板 TX8: 垂直=A板手动开关控(实验1-4) / 水平=C板微程序控(实验5-6)" },
   A_TX9:  { label: "TX9",  kind: "lr", tip: "A板 TX9 (SW→BUS): 左位=常通送总线 / 右位=仅在 T4 脉冲送总线" },
-  A_TX:   { label: "TX",   kind: "vh", tip: "A板 TX: 总线 BUS 显示灯使能跳线 (垂直=开 / 水平=关)" },
-  A_TX1:  { label: "TX1",  kind: "vh", tip: "A板 TX1 主频选择: 与 TX2 同垂直=低频(~2Hz) / 同水平=高频" },
-  A_TX2:  { label: "TX2",  kind: "vh", tip: "A板 TX2 主频选择: 与 TX1 同垂直=低频(~2Hz) / 同水平=高频" },
+  A_TX:   { label: "TX",   kind: "vh", tip: "U9 中断向量驱动。水平接 /P7，垂直接 +5 V 禁止输出" },
+  // B-BOARD (15 jumpers)
   B_TX1:  { label: "TX1",  kind: "vh", tip: "B板 TX1 (ALU→BUS): 垂直=三态门受控允许 / 水平=接+5V封锁" },
-  B_TX2:  { label: "TX2",  kind: "vh", tip: "B板 TX2 (进位输入 CN): 水平=接 CN 开关 / 垂直=接 T4 连续方波(实验一测延迟)" },
+  B_TX2:  { label: "TX2",  kind: "vh", tip: "进位输入依次选择右侧 CN、上方 T4、左侧 GND" },
+  B_TX3:  { label: "TX3",  kind: "vh", tip: "R0-SR 右移串入。垂直接 R0H，水平使用实验接线" },
+  B_TX4:  { label: "TX4",  kind: "vh", tip: "R0-SL 左移串入。垂直补零，水平使用实验接线" },
+  B_TX5:  { label: "TX5",  kind: "vh", tip: "R1-SR 右移串入。垂直接 R1H，水平使用实验接线" },
+  B_TX6:  { label: "TX6",  kind: "vh", tip: "R1-SL 左移串入。垂直补零，水平使用实验接线" },
+  B_TX7:  { label: "TX7",  kind: "vh", tip: "R2-SR 右移串入。垂直接 R2H，水平使用实验接线" },
+  B_TX8:  { label: "TX8",  kind: "vh", tip: "R2-SL 左移串入。垂直补零，水平使用实验接线" },
   B_TX9:  { label: "TX9",  kind: "lr", tip: "B板 TX9 (U18): 左位=接+5V断开 / 右位=接/(T3·WE)，仅写周期T3将AR送总线" },
-  B_TX10: { label: "TX10", kind: "lr", tip: "B板 TX10 (RAM CS): 左位=由 CS 信号控制 / 右位=接地常选通" },
+  B_TX10: { label: "TX10", kind: "lr", tip: "RAM 片选。左接 CS，右接地经 U14 反相后禁止读写" },
   B_TX11: { label: "TX11", kind: "vh", tip: "B板 TX11 (AR工作方式): 垂直=并行置数 / 水平=计数加一" },
   B_TX12: { label: "TX12", kind: "vh", tip: "B板 TX12 (PC→BUS): 垂直=三态门受控允许 / 水平=接+5V封锁" },
+  B_TX13: { label: "TX13", kind: "vh", tip: "水平跨接 R1H 到 U7 的 TL-L 数据端。TL-R 可经实验接线送入 R1-SR" },
   B_TX14: { label: "TX14", kind: "lr", tip: "B板 TX14 (AR时钟选择): 右位=T4打入(默认) / 左位=T3打入" },
-  C_TX4:  { label: "TX4",  kind: "vh", tip: "C板 TX4: MAR3 直接置1转移逻辑跳线 (常规垂直)" },
-  C_TX5:  { label: "TX5",  kind: "vh", tip: "C板 TX5: MAR2 直接置1转移逻辑跳线 (常规垂直)" },
-  C_TX6:  { label: "TX6",  kind: "vh", tip: "C板 TX6: MAR1 直接置1转移逻辑跳线 (常规垂直)" },
-  C_TX7:  { label: "TX7",  kind: "vh", tip: "C板 TX7: MAR0 直接置1转移逻辑跳线 (常规垂直)" },
+  B_TX15: { label: "TX15", kind: "vh", tip: "B板 TX15 (P6 判别源): 垂直=接 INTR 中断请求 / 水平=接 R3 溢出标志 OF(R3=FFH)" },
+  // C-BOARD (7 jumpers)
+  C_TX1:  { label: "TX1",  kind: "vh", tip: "MAR6 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
+  C_TX2:  { label: "TX2",  kind: "vh", tip: "MAR5 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
+  C_TX3:  { label: "TX3",  kind: "vh", tip: "MAR4 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
+  C_TX4:  { label: "TX4",  kind: "vh", tip: "MAR3 /Sd。垂直使用板上分支逻辑，水平可外接低有效信号" },
+  C_TX5:  { label: "TX5",  kind: "vh", tip: "MAR2 /Sd。垂直使用板上分支逻辑，水平可外接低有效信号" },
+  C_TX6:  { label: "TX6",  kind: "vh", tip: "MAR1 /Sd。垂直使用板上分支逻辑，水平可外接低有效信号" },
+  C_TX7:  { label: "TX7",  kind: "vh", tip: "MAR0 /Sd。垂直使用板上分支逻辑，水平可外接低有效信号" },
 };
 
 // Coordinates of every oscilloscope test pin in SUITCASE space (for drawing probe cables)
@@ -97,6 +114,7 @@ function addJumper(parent, name, x, y, onClick) {
     title: meta.tip,
   });
   if (meta.kind === "vh") {
+    if (name === "B_TX2") jmp.appendChild(el("div", "pin p-ground"));
     jmp.appendChild(el("div", "pin p-top"));
     jmp.appendChild(el("div", "pin p-corner"));
     jmp.appendChild(el("div", "pin p-right"));
@@ -111,16 +129,6 @@ function addJumper(parent, name, x, y, onClick) {
     onClick(name);
   });
   parent.appendChild(jmp);
-}
-
-function addStaticJumper(parent, x, y, label = "", lblDx = 0, lblDy = 19) {
-  const j = el("div", "static-jmp", { left: `${x}px`, top: `${y}px` });
-  j.appendChild(el("div", "sj-base"));
-  j.appendChild(el("div", "sj-pin", { left: "4px", top: "4px" }));
-  j.appendChild(el("div", "sj-pin", { left: "10px", top: "4px" }));
-  j.appendChild(el("div", "sj-pin", { left: "4px", top: "10px" }));
-  parent.appendChild(j);
-  if (label) addSilk(parent, label, x + lblDx, y + lblDy, "silk-tiny");
 }
 
 function addLedBank(parent, bankName, bits, x, y, splitAt = 4, showBitIdx = true) {
@@ -293,11 +301,29 @@ export function buildHardwareMachine(bed, handlers) {
   addIC(pcbC, "U2", "74LS240N", 142, 252, 82, 23);
   addIC(pcbC, "U1", "74LS240N", 244, 252, 82, 23);
 
-  // P12..P7 test header block (matching photo crop_C.jpg!)
-  const pHdr = el("div", "pin-header-block", { left: "66px", top: "290px" });
+  // P12..P7 test header block (matching photo crop_C.jpg!) — clickable to open patch wiring panel
+  const pHdr = el("div", "pin-header-block patch-trigger", { left: "66px", top: "290px" }, {
+    title: "P12~P7 扩展排针（点击打开实验接线面板，为 MAR6~0 / R0~R2 移位端接入外部信号）",
+  });
   for (let i = 0; i < 6; i++) pHdr.appendChild(el("span"));
+  pHdr.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handlers.onOpenPatch();
+  });
   pcbC.appendChild(pHdr);
   addSilk(pcbC, "P12-P7", 64, 316, "silk-tiny");
+
+  const patchButton = el("button", "patch-button", { left: "244px", top: "297px" }, {
+    id: "btnPatch",
+    type: "button",
+    title: "打开实验接线面板（为 MAR6~0 / R0~R2 移位串入端配置外部飞线）",
+  });
+  patchButton.textContent = "实验接线";
+  patchButton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handlers.onOpenPatch();
+  });
+  pcbC.appendChild(patchButton);
 
   // P6..P1 LEDs with exact staggered labels below leader lines
   const pSpecs = [
@@ -323,18 +349,20 @@ export function buildHardwareMachine(bed, handlers) {
   addRoundLed(pcbC, "PWR_C", "red", 894, 40, "C板 +5V 电源灯");
   addSilk(pcbC, "电源", 890, 58, "silk-tiny");
 
-  // Exact jumper row matching Fig 2-4 & photo crop_C.jpg: TX4, TX5, TX3, TX1, TX2, TX6, TX7
-  addJumper(pcbC, "C_TX4", 514, 86, handlers.onJumper);
-  addSilk(pcbC, "TX4", 492, 95, "silk-tiny");
-  addJumper(pcbC, "C_TX5", 576, 86, handlers.onJumper);
-  addSilk(pcbC, "TX5", 554, 95, "silk-tiny");
-  addStaticJumper(pcbC, 650, 92, "TX3", -2, 19);
-  addStaticJumper(pcbC, 698, 92, "TX1", -2, 19);
-  addStaticJumper(pcbC, 746, 92, "TX2", -2, 19);
-  addJumper(pcbC, "C_TX6", 804, 86, handlers.onJumper);
-  addSilk(pcbC, "TX6", 784, 95, "silk-tiny");
-  addJumper(pcbC, "C_TX7", 864, 86, handlers.onJumper);
-  addSilk(pcbC, "TX7", 844, 95, "silk-tiny");
+  // Exact jumper row matching Fig 2-4 & photo crop_C.jpg: ALL 7 interactive (TX4, TX5, TX3, TX1, TX2, TX6, TX7)
+  const cJmps = [
+    ["C_TX4", "TX4", 496],
+    ["C_TX5", "TX5", 556],
+    ["C_TX3", "TX3", 616],
+    ["C_TX1", "TX1", 676],
+    ["C_TX2", "TX2", 736],
+    ["C_TX6", "TX6", 796],
+    ["C_TX7", "TX7", 856],
+  ];
+  for (const [jid, lbl, jx] of cJmps) {
+    addJumper(pcbC, jid, jx, 82, handlers.onJumper);
+    addSilk(pcbC, lbl, jx + 2, 114, "silk-tiny");
+  }
 
   // Address branch logic (74LS55 x7, 74LS10, 74LS11 x3, 74LS32)
   addIC(pcbC, "U21", "74LS55", 494, 138, 62, 23);
@@ -409,19 +437,25 @@ export function buildHardwareMachine(bed, handlers) {
   addConnectorRuler(pcbB, 4);
   addConnectorRuler(pcbB, 350);
 
-  // Top-left: TX15, INTR LED, DR1H/DR2H, CN+8 LED + pin, CY LED + pin (matching Fig 2-3!)
-  addStaticJumper(pcbB, 52, 20, "TX15", -20, 4);
-  addSilk(pcbB, "INTR", 88, 7, "silk-xs");
-  addRoundLed(pcbB, "INTR_LED", "red", 94, 22, "INTR 中断标志灯");
+  // Top-left: TX15, INTR LED, DR1H/DR2H probe pins, CN+8 LED + pin, CY LED + pin (matching Fig 2-3!)
+  addSilk(pcbB, "TX15", 42, 5, "silk-tiny");
+  addJumper(pcbB, "B_TX15", 40, 16, handlers.onJumper);
 
-  addSilk(pcbB, "DR1H  DR2H", 128, 14, "silk-tiny");
-  addSilk(pcbB, "CN+8", 204, 6, "silk-xs silk-bar");
-  addRoundLed(pcbB, "CN8_LED", "red", 198, 22, "ALU 进位输出 (CN+8 低有效)");
-  addTestPin(pcbB, "CN+8", 216, 20, 24, 506, handlers);
+  addSilk(pcbB, "INTR", 82, 6, "silk-xs");
+  addRoundLed(pcbB, "INTR_LED", "red", 88, 22, "INTR 中断标志灯");
 
-  addSilk(pcbB, "CY", 268, 7, "silk-xs");
-  addRoundLed(pcbB, "CY_LED", "amber", 260, 22, "进位标志触发器 CY");
-  addTestPin(pcbB, "CY", 278, 20, 24, 506, handlers);
+  addSilk(pcbB, "DR1H", 116, 6, "silk-xs");
+  addTestPin(pcbB, "DR1H", 122, 20, 24, 506, handlers);
+  addSilk(pcbB, "DR2H", 152, 6, "silk-xs");
+  addTestPin(pcbB, "DR2H", 158, 20, 24, 506, handlers);
+
+  addSilk(pcbB, "CN+8", 202, 6, "silk-xs silk-bar");
+  addRoundLed(pcbB, "CN8_LED", "red", 194, 22, "ALU 进位输出 (CN+8 低有效)");
+  addTestPin(pcbB, "CN+8", 214, 20, 24, 506, handlers);
+
+  addSilk(pcbB, "CY", 266, 6, "silk-xs");
+  addRoundLed(pcbB, "CY_LED", "amber", 256, 22, "进位标志触发器 CY");
+  addTestPin(pcbB, "CY", 276, 20, 24, 506, handlers);
 
   // R3 counter (74LS161 x2) + CY (74LS74) + U12 (74LS08)
   addIC(pcbB, "U10(R3H)", "74LS161N", 40,  52, 68, 24);
@@ -460,12 +494,18 @@ export function buildHardwareMachine(bed, handlers) {
   addIC(pcbB, "U8(R1)", "SN74LS299N", 162, 256, 92, 26);
   addIC(pcbB, "U6(R0)", "SN74LS299N", 274, 256, 92, 26);
 
-  // Shift serial jumpers TX8..TX3 along bottom-left (matching photo crop_B.jpg!)
+  // Shift serial jumpers TX8..TX3 along bottom-left (ALL 6 interactive, matching Fig 2-6 & crop_B.jpg!)
   const shiftJmps = [
-    ["TX8", 52], ["TX7", 104], ["TX6", 156], ["TX5", 208], ["TX4", 260], ["TX3", 312],
+    ["B_TX8", "TX8", 46],
+    ["B_TX7", "TX7", 98],
+    ["B_TX6", "TX6", 150],
+    ["B_TX5", "TX5", 202],
+    ["B_TX4", "TX4", 254],
+    ["B_TX3", "TX3", 306],
   ];
-  for (const [lbl, jx] of shiftJmps) {
-    addStaticJumper(pcbB, jx, 314, lbl, 0, 20);
+  for (const [jid, lbl, jx] of shiftJmps) {
+    addJumper(pcbB, jid, jx, 310, handlers.onJumper);
+    addSilk(pcbB, lbl, jx + 3, 342, "silk-tiny");
   }
 
   addSilk(pcbB, "B- BOARD", 434, 162, "silk-title");
@@ -521,10 +561,11 @@ export function buildHardwareMachine(bed, handlers) {
   addIC(pcbB, "U24(PC低)", "74LS161N", 830, 260, 68, 24);
   addRoundLed(pcbB, "PWR_B", "red", 908, 282, "B板 +5V 电源灯");
 
-  // TX13 (matching Fig 2-3 & photo!) + B_TX11 (AR load/count) + PC 8-bit LEDs
-  addStaticJumper(pcbB, 646, 314, "TX13", -2, 20);
-  addJumper(pcbB, "B_TX11", 704, 308, handlers.onJumper);
-  addSilk(pcbB, "TX11", 674, 318, "silk-xs");
+  // TX13 (R1H to TL-L D) + B_TX11 (AR load/count) + PC 8-bit LEDs
+  addJumper(pcbB, "B_TX13", 622, 310, handlers.onJumper);
+  addSilk(pcbB, "TX13", 624, 342, "silk-tiny");
+  addJumper(pcbB, "B_TX11", 698, 310, handlers.onJumper);
+  addSilk(pcbB, "TX11", 700, 342, "silk-tiny");
 
   addLedBank(pcbB, "PC", [7, 6, 5, 4, 3, 2, 1, 0], 758, 312, 4, true);
   addSilk(pcbB, "PC 显示灯", 782, 336, "silk-sm");
@@ -590,6 +631,12 @@ export function buildHardwareMachine(bed, handlers) {
 
     // KDP switch down to its KDP indicator LED
     "M 898 130 L 898 136",
+
+    // Subtle switch-group silkscreen brackets along bottom row (S3..S0 | M..CN | LDAR..YS0 | SW7..SW0)
+    "M 34 378 L 154 378",
+    "M 162 378 L 282 378",
+    "M 306 378 L 554 378",
+    "M 632 378 L 902 378",
   ];
   pcbA.appendChild(makeSilkLinesSvg(940, 394, aSilkLines));
   addConnectorRuler(pcbA, 4);
@@ -673,10 +720,13 @@ export function buildHardwareMachine(bed, handlers) {
   addJumper(pcbA, "A_TX", 498, 246, handlers.onJumper);
   addSilk(pcbA, "TX", 478, 254, "silk-xs");
 
-  // Right: Timing Generator (TX5/6/7, T1 Green LED, Power Plug + LED, KDP + KDP LED, TX1/TX2, KQD, CLR)
-  addStaticJumper(pcbA, 622, 18, "TX5", 0, -10);
-  addStaticJumper(pcbA, 650, 18, "TX6", 0, -10);
-  addStaticJumper(pcbA, 678, 18, "TX7", 0, -10);
+  // Right: Timing Generator (TX5=T4, TX6=T3, TX7=T2 phase jumpers, T1 Green LED, Power Plug + LED, KDP + KDP LED, TX1/TX2, KQD, CLR)
+  addSilk(pcbA, "TX5", 614, 6, "silk-tiny");
+  addJumper(pcbA, "A_TX5", 612, 17, handlers.onJumper);
+  addSilk(pcbA, "TX6", 650, 6, "silk-tiny");
+  addJumper(pcbA, "A_TX6", 648, 17, handlers.onJumper);
+  addSilk(pcbA, "TX7", 686, 6, "silk-tiny");
+  addJumper(pcbA, "A_TX7", 684, 17, handlers.onJumper);
 
   addSilk(pcbA, "T1", 726, 10, "silk-sm");
   addRoundLed(pcbA, "T1", "green", 728, 27, "T1 时序脉冲指示灯");

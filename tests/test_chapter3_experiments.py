@@ -567,8 +567,13 @@ def test_regression_b_tx9_read_and_a_tx9_t3_write_timing() -> None:
     m.set_switch("CS", 1)
     m.set_switch("WE", 1)
     m.press_kqd()
-    # T3 write saw floating bus (0x00), NOT T4's 0xAA; T4 latch DR1 DID receive 0xAA!
-    assert m.ram.data[0x10] != 0xAA
+    # T3 writes the undriven bus. Outside T3 /WE is high, so SRAM drives
+    # its new zero byte while the pulsed switch buffer also drives AA at T4.
+    assert m.ram.data[0x10] == 0
+    assert set(m.compute_bus(in_t4_pulse=True).drivers) == {"SW", "RAM"}
+    assert m.dr1 == 0
+    m.set_jumper("B_TX10", "right")
+    m.press_kqd()
     assert m.dr1 == 0xAA
 
 
@@ -643,3 +648,227 @@ def test_regression_scope_contention_and_stopped_clock() -> None:
     assert "总线冲突" in s_bad["hint"]
     assert all(v == 0.0 for v in s_bad["y2"])  # SW0=0 wired-AND clamps BUS0 to 0!
 
+
+# ======================================================================
+# Full-Hardware Schematic Reproduction Tests (All 32 Jumpers, TL, R3, Scope)
+# ======================================================================
+
+def test_a_board_phase_gating_tx5_tx6_tx7_and_3speed_oscillator() -> None:
+    """A_TX5/6/7 select the clock or a pull-up; A_TX1/2 select three frequencies."""
+    m = TrainerMachine()
+    assert len(m.jumpers) == 32
+    assert m.freq_mode == "low"
+    m.set_jumper("A_TX1", "horizontal")
+    assert m.freq_mode == "med"
+    m.set_jumper("A_TX2", "horizontal")
+    assert m.freq_mode == "high"
+
+    m.apply_experiment_preset(1)
+    m.set_sw_byte(0xAA)
+    _set_bus_src(m, 1)
+    _set_lddr(m, 1)
+    m.set_jumper("A_TX5", "horizontal")  # low -> pull-up clocks DR1 once
+    assert m.dr1 == 0xAA
+    m.set_sw_byte(0x55)
+    m.press_kqd()
+    assert m.dr1 == 0xAA and not m.running
+    _set_lddr(m, 0)
+    _set_lddr(m, 1)  # new gated edge with T4 still high, even at rest
+    assert m.dr1 == 0x55
+    m.set_jumper("A_TX5", "vertical")
+    m.set_sw_byte(0x11)
+    m.press_kqd()
+    assert m.dr1 == 0x11
+
+    m.apply_experiment_preset(3)
+    m.ar = 5
+    m.set_sw_byte(0x77)
+    _set_bus_src(m, 1)
+    m.set_switch("CS", 1)
+    m.set_switch("WE", 1)
+    m.set_jumper("A_TX6", "horizontal")
+    assert m.ram.data[5] == 0x77
+    m.set_sw_byte(0x99)
+    assert m.ram.data[5] == 0x99  # active /WE follows data without another clock
+    m.set_jumper("B_TX10", "right")
+    m.set_sw_byte(0x33)
+    m.press_kqd()
+    assert m.ram.data[5] == 0x99
+
+    m.apply_experiment_preset(5)
+    m.uar = 0x57
+    m.set_jumper("A_TX7", "horizontal")
+    assert m.mir_word == m.cm[0x57]
+    m.press_k40()
+    m.press_kqd()
+    assert m.mir_word == m.cm[0x57]
+    m.press_clr()
+    m.press_kqd()  # held high, so CLR's cleared MIR stays cleared
+    assert m.mir_word == 0
+    m.set_jumper("A_TX7", "vertical")
+    m.press_k40()
+    m.press_kqd()
+    assert m.mir_word == m.cm[0x40]
+
+
+def test_b_board_74ls299_shift_jumpers_and_tl_chain() -> None:
+    """Register serial inputs and both halves of U7, Fig. 2-6."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(2)
+
+    # 1. Arithmetic vs logical right shift on R0 (B_TX3) + U7 TL latch
+    m.r0 = 0x81
+    m.set_switch("YS1", 0); m.set_switch("YS0", 1)  # SHR
+    _set_ldr(m, 1)  # LDR0
+    m.press_kqd()
+    assert m.r0 == 0xC0  # B_TX3=vertical preserves sign bit 7
+    assert m.tl == 1     # U7 TL latched pre-shift R0[0] == 1!
+
+    m.set_jumper("B_TX3", "horizontal")  # logical SHR (0 into bit 7)
+    m.press_kqd()
+    assert m.r0 == 0x60
+    assert m.tl == 0
+
+    # 2. Left shift (B_TX4 vertical = 0 in) vs left rotate with external R0H feedback
+    m.r0 = 0x81
+    m.set_switch("YS1", 1); m.set_switch("YS0", 0)  # SHL
+    m.press_kqd()
+    assert m.r0 == 0x02
+    m.r0 = 0x81
+    m.set_jumper("B_TX4", "horizontal")
+    m.set_patch("R0-SL", "R0H")
+    m.press_kqd()
+    assert m.r0 == 0x03  # rotated MSB into LSB!
+
+    # 3. TL-R feeds the external R1-SR. TX13 routes R1H to TL-L D.
+    m.set_jumper("B_TX3", "vertical")
+    m.set_jumper("B_TX5", "horizontal")
+    m.set_patch("R1-SR", "TL-R")
+    m.set_jumper("B_TX13", "horizontal")
+    m.r0 = 0x03
+    m.r1 = 0x00
+    m.set_switch("YS1", 0); m.set_switch("YS0", 1)  # SHR
+    _set_ldr(m, 1); m.press_kqd()  # R0 -> 0x01, TL -> 1
+    assert m.r0 == 0x01 and m.tl == 1
+    _set_ldr(m, 2); m.press_kqd()  # R1 shifts TL(1) into MSB -> 0x80!
+    assert m.r1 == 0x80
+
+    m.press_kqd()
+    assert m.tl_left == 1  # pre-edge R1H captured on the R1 clock
+
+
+def test_b_tx15_interrupt_sequence_and_c_board_tx1_to_tx7() -> None:
+    """Verify INTR hardware interrupt (55H->5FH->5EH->5DH->57H) and C_TX1..C_TX7 MAR jumpers."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+    m.set_jumper("A_TX3", "horizontal")
+    m.set_switch("KDP", 0)
+
+    # Main program at 00H: INC R0 (A0), HLT (70)
+    # Interrupt Service Routine at 30H: LDI 0xAB, R2 (42 AB), HLT (70)
+    m.ram.load_bytes(0x00, [0xA0, 0x70])
+    m.ram.load_bytes(0x30, [0x42, 0xAB, 0x70])
+    m.set_sw_byte(0x30)  # 5DH loads ISR address from SW -> PC!
+    m.pc = 0x00
+    m.uar = 0x57
+
+    # Raise hardware interrupt INTR=1 with B_TX15=vertical
+    m.press_intr()
+    assert m.intr == 1
+    m.run_until_stop(max_cycles=120)
+    assert m.stop_reason == "TJ_HALT"
+    assert m.r0 == 0x01               # First instruction ran
+    assert m.ram.data[0xF0] == 0x01   # Return PC=01H saved at M[F0H] by 5FH/5EH!
+    assert m.r2 == 0xAB               # ISR at 30H executed!
+
+    # Verify B_TX15=vertical ignores R3==0xFF when INTR=0
+    m.press_clr()
+    m.intr = 0
+    m.r3 = 0xFF
+    m.uar = 0x55
+    m.set_switch("KDP", 1)
+    m.press_kqd()
+    assert m.uar == 0x5B  # Did NOT branch to 5FH!
+
+    # Disconnecting the onboard pull-up does not assert /Sd. An external
+    # low level sets the bit; releasing it leaves Q latched until CLR or T3.
+    for idx, bit in enumerate((6, 5, 4), start=1):
+        m.set_jumper(f"C_TX{idx}", "horizontal")
+        m.press_clr()
+        assert m.uar == 0
+        pin = f"MAR{bit}"
+        m.set_patch(pin, "GND")
+        assert m.uar == (1 << bit)
+        m.press_clr()
+        assert m.uar == (1 << bit)
+        m.set_patch(pin, "+5V")
+        assert m.uar == (1 << bit)
+        m.press_clr()
+        assert m.uar == 0
+        m.set_patch(pin, None)
+        m.set_jumper(f"C_TX{idx}", "vertical")
+
+    # Verify C_TX4..C_TX7 horizontal disables P(1) opcode dispatch (stays at 10H)
+    for j in ("C_TX4", "C_TX5", "C_TX6", "C_TX7"):
+        m.set_jumper(j, "horizontal")
+    m.press_k40()
+    m.set_sw_byte(0xFF)  # Normally jumps to 1FH
+    m.press_kqd()
+    assert m.uar == 0x10  # All 4 branch lines disabled!
+
+
+def test_cloned_circuit_oscilloscope_general_behaviors() -> None:
+    """Oscilloscope reflects arbitrary live circuits without experiment-specific hardcoding."""
+    # 1. DR1H toggles 0->1 when DR1 increments across 0x7F -> 0x80 on T4!
+    m = TrainerMachine()
+    m.apply_experiment_preset(1)
+    m.dr1 = 0x7E
+    m.dr2 = 0x01
+    _set_alu(m, 0b1001, 0, 0)  # DR1 + DR2
+    _set_bus_src(m, 2)         # ALU->BUS
+    _set_lddr(m, 1)            # LDDR1
+    m.set_jumper("A_TX1", "horizontal")
+    m.set_jumper("A_TX2", "horizontal")
+    m.set_switch("KDP", 0)
+    m.press_kqd()  # dr1 becomes 0x7F
+    s = sample_oscilloscope(m, ch1="T4", ch2="DR1H", timebase_ns_per_div=100.0)
+    assert s["y2"][0] == 0.0
+    assert s["y2"][-1] == 1.0  # Flipped from 0x7F to 0x80 on T4!
+
+    # 2. B_TX14="left" clocks AR on T3 (NOT T4), and M2114 BUS0 follows 200ns after T3!
+    m = TrainerMachine()
+    m.apply_experiment_preset(3)
+    for i in range(16):
+        m.ram.write(i, i)
+    m.set_jumper("B_TX11", "horizontal")
+    m.set_jumper("B_TX14", "left")  # T3 clocks AR!
+    m.set_jumper("A_TX1", "horizontal")
+    m.set_jumper("A_TX2", "horizontal")
+    m.set_switch("CS", 1); m.set_switch("WE", 0); m.set_switch("LDAR", 1); m.set_switch("KDP", 0)
+    m.press_kqd()
+    s_t3 = sample_oscilloscope(m, ch1="AR0", ch2="BUS0", timebase_ns_per_div=100.0)
+    t_ar = next(t for i, (t, v) in enumerate(zip(s_t3["times_ns"], s_t3["y1"])) if i > 0 and v != s_t3["y1"][i - 1])
+    t_bus = next(t for i, (t, v) in enumerate(zip(s_t3["times_ns"], s_t3["y2"])) if i > 0 and v != s_t3["y2"][i - 1] and t > t_ar)
+    assert 185.0 <= (t_bus - t_ar) <= 215.0
+
+    # 3. A_TX9="right" pulses BUS0 ONLY during T4!
+    m = TrainerMachine()
+    m.apply_experiment_preset(1)
+    m.set_jumper("A_TX9", "right")
+    m.set_jumper("A_TX1", "horizontal")
+    m.set_jumper("A_TX2", "horizontal")
+    m.set_sw_byte(0x01)
+    _set_bus_src(m, 1)
+    m.set_switch("KDP", 0)
+    m.press_kqd()
+    s_sw = sample_oscilloscope(m, ch1="T4", ch2="BUS0", timebase_ns_per_div=100.0)
+    assert s_sw["y2"][0] == 0.0  # Before T4: floating -> 0
+    assert max(s_sw["y2"]) == 1.0  # Pulsed HIGH during T4!
+    assert s_sw["y2"][-1] == 0.0  # Returned to 0 after T4!
+
+    # 4. Fig. 2-9 pull-up holds T4 and the T4-enabled switch bus high.
+    m.set_jumper("A_TX5", "horizontal")
+    s_cut = sample_oscilloscope(m, ch1="T4", ch2="BUS0", timebase_ns_per_div=100.0)
+    assert set(s_cut["y1"]) == {1.0}
+    assert set(s_cut["y2"]) == {1.0}
+    assert "TX5" in s_cut["hint"]

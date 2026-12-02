@@ -20,8 +20,75 @@ from .hardware import (
     encode_microinstruction,
     sample_oscilloscope,
 )
+from .hardware.machine import PATCH_JUMPERS, PATCH_SOURCES
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+def _uint(value: Any, bits: int, name: str, base: int = 10) -> int:
+    if isinstance(value, str):
+        value = int(value, base)
+    if type(value) is not int or not 0 <= value < (1 << bits):
+        raise ValueError(f"{name} must be an unsigned {bits}-bit integer")
+    return value
+
+
+def _rom_word(row: dict) -> int:
+    if row.get("word") is not None:
+        word = _uint(row["word"], 32, "word")
+        if "hex" in row and _uint(row["hex"], 32, "hex", 16) != word:
+            raise ValueError("Conflicting word and hex values")
+        return word
+    return _uint(row["hex"], 32, "hex", 16)
+
+
+def _set_rom_label(labels: dict[int, str], addr: int, label: Any) -> None:
+    if label is None:
+        return
+    if not isinstance(label, str):
+        raise ValueError("ROM label must be text")
+    if label:
+        labels[addr] = label
+    else:
+        labels.pop(addr, None)
+
+
+def _import_rom(machine: TrainerMachine, body: dict) -> int:
+    replace = body.get("replace_all", True)
+    if type(replace) is not bool or ("rows" in body) == ("words" in body):
+        raise ValueError("Supply one rows or words array and a boolean replace_all")
+    words = [0] * 128 if replace else machine.cm.copy()
+    labels = {} if replace else machine.cm_labels.copy()
+    seen: set[int] = set()
+    if "rows" in body:
+        rows = body["rows"]
+        if not isinstance(rows, list):
+            raise ValueError("rows must be a list")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError("Each ROM row must be an object")
+            addr = _uint(row["addr"], 7, "addr")
+            if addr in seen:
+                raise ValueError(f"Duplicate ROM address {addr:02X}")
+            seen.add(addr)
+            words[addr] = _rom_word(row)
+            _set_rom_label(labels, addr, row.get("label"))
+    else:
+        values = body["words"]
+        label_map = body.get("labels", {})
+        if not isinstance(values, list) or len(values) > 128 or not isinstance(label_map, dict):
+            raise ValueError("Expected up to 128 words and a labels object")
+        for addr, value in enumerate(values):
+            words[addr] = _uint(value, 32, "word", 16)
+            seen.add(addr)
+        # Legacy images use either decimal keys or hex keys.
+        hex_keys = any(not k.isdecimal() or (len(k) == 2 and k.startswith("0")) for k in label_map)
+        for key, label in label_map.items():
+            addr = _uint(key, 7, "label address", 16 if hex_keys or key.lower().startswith("0x") else 10)
+            _set_rom_label(labels, addr, label)
+            seen.add(addr)
+    machine.cm, machine.cm_labels = words, labels
+    return len(seen)
 
 
 class TrainerServerState:
@@ -53,14 +120,17 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
             if length <= 0:
                 return {}
             raw = self.rfile.read(length)
-            return json.loads(raw.decode("utf-8"))
+            body = json.loads(raw.decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("Expected a JSON object")
+            return body
 
         def _serve_static(self, rel_path: str) -> None:
             if rel_path in ("", "/"):
                 rel_path = "index.html"
             rel_path = rel_path.lstrip("/")
             full = (WEB_DIR / rel_path).resolve()
-            if not str(full).startswith(str(WEB_DIR.resolve())) or not full.is_file():
+            if not full.is_relative_to(WEB_DIR) or not full.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
             mime, _ = mimetypes.guess_type(str(full))
@@ -91,6 +161,10 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
                     "alu_ops": ALU_OPS_TABLE,
                     "isa": ISA_SUMMARY,
                 })
+                return
+
+            if path == "/api/patch":
+                self._send_json({"inputs": PATCH_JUMPERS, "sources": PATCH_SOURCES})
                 return
 
             if path == "/api/cm":
@@ -137,7 +211,7 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
             path = parsed.path
             try:
                 body = self._read_json()
-            except json.JSONDecodeError as exc:
+            except ValueError as exc:
                 self._send_json({"error": f"Invalid JSON: {exc}"}, status=400)
                 return
 
@@ -160,8 +234,12 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
                         return
 
                     if path == "/api/switches/clear":
-                        for k in m.switches:
-                            m.switches[k] = 0
+                        m.clear_switches()
+                        self._send_json(m.get_state())
+                        return
+
+                    if path == "/api/patch":
+                        m.set_patch(body["pin"], body["source"])
                         self._send_json(m.get_state())
                         return
 
@@ -231,33 +309,21 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
                         return
 
                     if path == "/api/cm/write":
-                        addr = int(body["addr"]) & 0x7F
+                        addr = _uint(body["addr"], 7, "addr")
                         label = body.get("label")
-                        if "word" in body and body["word"] is not None:
-                            word = int(body["word"]) & 0xFFFFFFFF
-                        elif "hex" in body and body["hex"]:
-                            word = int(str(body["hex"]), 16) & 0xFFFFFFFF
+                        if label is not None and not isinstance(label, str):
+                            raise ValueError("ROM label must be text")
+                        if "word" in body or "hex" in body:
+                            word = _rom_word(body)
                         else:
-                            f = body.get("fields", {})
-                            word = encode_microinstruction(
-                                s=int(f.get("s", 0)),
-                                m=int(f.get("m", 0)),
-                                cs=int(f.get("cs", 0)),
-                                we=int(f.get("we", 0)),
-                                dz=int(f.get("dz", 0)),
-                                a=int(f.get("a", 0)),
-                                b=int(f.get("b", 0)),
-                                ldri=int(f.get("ldri", 0)),
-                                ldar=int(f.get("ldar", 0)),
-                                ld1=int(f.get("ld1", 0)),
-                                ys=int(f.get("ys", 0)),
-                                tj=int(f.get("tj", 0)),
-                                ld3=int(f.get("ld3", 0)),
-                                p=int(f.get("p", 0)),
-                                ldcy=int(f.get("ldcy", 0)),
-                                next_addr=int(f.get("next_addr", 0)),
-                            )
-                        m.set_cm_word(addr, word, label=str(label) if label is not None else None)
+                            fields = body["fields"]
+                            if not isinstance(fields, dict):
+                                raise ValueError("fields must be an object")
+                            widths = {"s": 4, "a": 2, "b": 3, "ys": 2, "p": 4, "next_addr": 7}
+                            word = encode_microinstruction(**{
+                                key: _uint(value, widths.get(key, 1), key) for key, value in fields.items()
+                            })
+                        m.set_cm_word(addr, word, label=label)
                         self._send_json({"ok": True, "addr": addr, "word": word, "hex": f"{word:08X}"})
                         return
 
@@ -266,13 +332,18 @@ def _make_handler(state: TrainerServerState) -> type[BaseHTTPRequestHandler]:
                         self._send_json({"ok": True})
                         return
 
+                    if path == "/api/cm/import":
+                        imported = _import_rom(m, body)
+                        self._send_json({"ok": True, "imported": imported})
+                        return
+
                     if path == "/api/reset":
                         m.power_reset()
                         self._send_json(m.get_state())
                         return
 
                 self._send_json({"error": f"Unknown endpoint: {path}"}, status=404)
-            except (KeyError, ValueError) as exc:
+            except (KeyError, TypeError, ValueError) as exc:
                 self._send_json({"error": str(exc)}, status=400)
 
     return Handler

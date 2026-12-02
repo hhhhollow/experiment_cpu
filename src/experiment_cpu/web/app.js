@@ -24,6 +24,7 @@ let t1Timer = null;
 let busFlashVal = null;
 let busFlashTimer = null;
 let contLoopTimer = null;
+let contLoopFreqMode = null;
 
 // Bench Oscilloscope state (hidden until user clips a probe on a pin)
 let scopeVisible = false;
@@ -31,6 +32,8 @@ let scopeCh1 = "T4";
 let scopeCh2 = "CN+8";
 let scopeTimebase = 100;
 let lastScopeData = null;
+let scopeRequest = 0;
+let lastScopeRequest = 0;
 
 // DOM refs
 const bench = document.getElementById("bench");
@@ -158,7 +161,7 @@ function focusBoardRegion(yCenter, regionHeight) {
 }
 
 bench.addEventListener("mousedown", (e) => {
-  if (e.target.closest(".hw-switch, .hw-jumper, .hw-btn-blue, .hw-btn-sq, .test-pin, .zif-socket, .cb-toggle, .power-plug")) {
+  if (e.target.closest(".hw-switch, .hw-jumper, .hw-btn-blue, .hw-btn-sq, .test-pin, .zif-socket, .cb-toggle, .power-plug, .patch-button, .patch-trigger")) {
     return;
   }
   isDragging = true;
@@ -195,7 +198,7 @@ bench.addEventListener("wheel", (e) => {
 
 // Double-click any PCB to focus on it; double-click desk outside suitcase to reset to full view
 bench.addEventListener("dblclick", (e) => {
-  if (e.target.closest(".hw-switch, .hw-jumper, .hw-btn-blue, .hw-btn-sq, .test-pin, .zif-socket, .cb-toggle, .power-plug")) {
+  if (e.target.closest(".hw-switch, .hw-jumper, .hw-btn-blue, .hw-btn-sq, .test-pin, .zif-socket, .cb-toggle, .power-plug, .patch-button, .patch-trigger")) {
     return;
   }
   const pcb = e.target.closest(".pcb");
@@ -224,9 +227,8 @@ const hwHandlers = {
     playClick("jumper");
     const next = await apiPost("/api/jumper", { name });
     applyState(next);
-    const meta = JUMPER_META[name];
     const pos = next.jumpers[name];
-    const posCn = { vertical: "垂直", horizontal: "水平", left: "左位", right: "右位" }[pos] || pos;
+    const posCn = { vertical: "垂直", horizontal: "水平", left: "左位", right: "右位", ground: "左位 GND" }[pos] || pos;
     showToast(`${name.replace("_", " ")} → ${posCn}`);
   },
 
@@ -250,7 +252,7 @@ const hwHandlers = {
     playClick("connector");
     applyState(await apiPost("/api/reset"));
     await fetchAndRenderCm();
-    const curAddr = (parseInt(document.getElementById("cmEditAddr").value, 16) || 0) & 0x7F;
+    const curAddr = editorAddress() ?? 0;
     loadCmAddrIntoEditor(curAddr);
     showToast("已断电重启（2816 EEPROM 微程序保留）");
   },
@@ -270,10 +272,42 @@ const hwHandlers = {
     refreshScope();
   },
 
+  async onOpenPatch() {
+    const panel = document.getElementById("patchInputs");
+    if (!panel.childElementCount) {
+      const { inputs, sources } = await apiGet("/api/patch");
+      for (const [pin, jumper] of Object.entries(inputs)) {
+        const label = document.createElement("label");
+        label.textContent = `${pin} · ${jumper.replace("_", " ")}`;
+        const select = document.createElement("select");
+        select.dataset.pin = pin;
+        select.add(new Option("未接线", ""));
+        for (const source of sources) select.add(new Option(source, source));
+        select.addEventListener("change", async () => {
+          select.disabled = true;
+          try {
+            applyState(await apiPost("/api/patch", { pin, source: select.value || null }));
+          } catch (err) {
+            select.value = state.patch_wires[pin] || "";
+            showToast(err.message, true);
+          } finally {
+            select.disabled = false;
+          }
+        });
+        label.append(select);
+        panel.append(label);
+      }
+    }
+    for (const select of panel.querySelectorAll("select")) {
+      select.value = state.patch_wires[select.dataset.pin] || "";
+    }
+    document.getElementById("patchDialog").showModal();
+  },
+
   async onOpenProgrammer() {
     playClick("switch");
     await fetchAndRenderCm();
-    const curAddr = (parseInt(document.getElementById("cmEditAddr").value, 16) || 0x1D) & 0x7F;
+    const curAddr = editorAddress() ?? 0x1D;
     loadCmAddrIntoEditor(curAddr);
     progBackdrop.classList.remove("hidden");
   },
@@ -321,13 +355,21 @@ function applyState(newState) {
 
 function manageContinuousLoop() {
   if (state && state.running) {
+    const mode = state.freq_mode || (state.high_freq ? "high" : "low");
+    if (contLoopTimer && contLoopFreqMode !== mode) {
+      clearInterval(contLoopTimer);
+      contLoopTimer = null;
+      contLoopFreqMode = null;
+    }
     if (!contLoopTimer) {
-      const intervalMs = state.high_freq ? 60 : 320;
-      const batch = state.high_freq ? 12 : 1;
+      const intervalMs = mode === "high" ? 60 : mode === "med" ? 80 : 320;
+      const batch = mode === "high" ? 12 : mode === "med" ? 2 : 1;
+      contLoopFreqMode = mode;
       contLoopTimer = setInterval(async () => {
         if (!state || !state.running) {
           clearInterval(contLoopTimer);
           contLoopTimer = null;
+          contLoopFreqMode = null;
           return;
         }
         try {
@@ -335,12 +377,14 @@ function manageContinuousLoop() {
         } catch {
           clearInterval(contLoopTimer);
           contLoopTimer = null;
+          contLoopFreqMode = null;
         }
       }, intervalMs);
     }
   } else if (contLoopTimer) {
     clearInterval(contLoopTimer);
     contLoopTimer = null;
+    contLoopFreqMode = null;
   }
 }
 
@@ -372,9 +416,15 @@ function renderBoardHardware() {
     sw.classList.toggle("led-on", on);
   }
 
-  // 4. KDP & INTR latching visual states
+  // 4. KDP & INTR latching visual states + active external patch-wire badge
   document.getElementById("btn-KDP")?.classList.toggle("latched", !!state.kdp);
   document.getElementById("btn-INTR")?.classList.toggle("latched", !!state.registers.INTR);
+  const patchBtn = document.getElementById("btnPatch");
+  if (patchBtn) {
+    const wireCount = Object.keys(state.patch_wires || {}).length;
+    patchBtn.textContent = wireCount > 0 ? `实验接线 · ${wireCount}` : "实验接线";
+    patchBtn.classList.toggle("has-wires", wireCount > 0);
+  }
 
   // 5. All Jumpers (physical shunt rotation / slide)
   for (const [name, meta] of Object.entries(JUMPER_META)) {
@@ -471,9 +521,13 @@ function renderProbePinsAndCables() {
 // ---------------- Bench Dual-Trace Oscilloscope ----------------
 
 async function refreshScope() {
+  const request = ++scopeRequest;
   const data = await apiGet(
     `/api/scope?ch1=${encodeURIComponent(scopeCh1)}&ch2=${encodeURIComponent(scopeCh2)}&timebase=${scopeTimebase}`
   );
+  if (request < lastScopeRequest || data.ch1 !== scopeCh1 || data.ch2 !== scopeCh2 ||
+      data.timebase_ns_per_div !== scopeTimebase) return;
+  lastScopeRequest = request;
   lastScopeData = data;
   document.getElementById("scopeFreqTag").textContent = data.clock_active
     ? data.freq_label
@@ -519,8 +573,12 @@ function drawScope() {
     for (let i = 0; i < times_ns.length; i++) {
       const x = (times_ns[i] / total_ns) * W;
       const y = baseY - ys[i] * amp;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        if (ys[i] !== ys[i - 1]) ctx.lineTo(x, baseY - ys[i - 1] * amp);
+        ctx.lineTo(x, y);
+      }
     }
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -529,8 +587,20 @@ function drawScope() {
     ctx.fillText(label, 7, baseY - amp - 6);
   };
 
-  drawTrace(y1, H * 0.42, H * 0.25, "#facc15", `CH1:${scopeCh1}`);
-  drawTrace(y2, H * 0.87, H * 0.25, "#22d3ee", `CH2:${scopeCh2}`);
+  drawTrace(y1, H * 0.42, H * 0.25, "#facc15", `CH1:${lastScopeData.ch1}`);
+  drawTrace(y2, H * 0.87, H * 0.25, "#22d3ee", `CH2:${lastScopeData.ch2}`);
+
+  if (lastScopeData.truncated && lastScopeData.captured_ns < total_ns) {
+    const capX = Math.max(2, (lastScopeData.captured_ns / total_ns) * W);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.58)";
+    ctx.fillRect(capX, 0, W - capX, H);
+    ctx.save();
+    ctx.setLineDash([5, 3]);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(capX, 0); ctx.lineTo(capX, H); ctx.stroke();
+    ctx.restore();
+  }
 
   const curAFrac = Number(document.getElementById("curASlider").value) / 1000;
   const curBFrac = Number(document.getElementById("curBSlider").value) / 1000;
@@ -561,6 +631,16 @@ function drawScope() {
     ctx.fillStyle = "#fde68a";
     ctx.font = "bold 10px ui-monospace, monospace";
     ctx.fillText("STOP · 无连续触发", W - 125, 19);
+  } else if (lastScopeData.truncated) {
+    const badgeText = `已采集 ${fmtTimeNs(lastScopeData.captured_ns)} (缩小时基)`;
+    ctx.font = "bold 10px ui-monospace, monospace";
+    const bw = Math.min(W - 16, ctx.measureText(badgeText).width + 16);
+    ctx.fillStyle = "rgba(245, 158, 11, 0.24)";
+    ctx.fillRect(W - bw - 6, 6, bw, 20);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.strokeRect(W - bw - 6, 6, bw, 20);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(badgeText, W - bw + 2, 19);
   } else if (lastScopeData.bus_contention && (scopeCh1 === "BUS0" || scopeCh2 === "BUS0")) {
     ctx.fillStyle = "rgba(239, 68, 68, 0.3)";
     ctx.fillRect(W - 146, 6, 140, 20);
@@ -577,6 +657,9 @@ function drawScope() {
   if (!lastScopeData.clock_active) {
     dtEl.style.color = "#f59e0b";
     dtEl.textContent = `光标间距 ${fmtTimeNs(dt)}（停机无波形）`;
+  } else if (lastScopeData.truncated && Math.max(tA, tB) > lastScopeData.captured_ns) {
+    dtEl.style.color = "#f59e0b";
+    dtEl.textContent = "光标超出已采集范围";
   } else if (lastScopeData.bus_contention && (scopeCh1 === "BUS0" || scopeCh2 === "BUS0")) {
     dtEl.style.color = "#f87171";
     dtEl.textContent = `Δt = ${fmtTimeNs(dt)}（⚠ 总线冲突）`;
@@ -617,7 +700,7 @@ const CM_FIELDS = [
   { key: "we", label: "WE (1写/0读)",  type: "bool" },
   { key: "dz", label: "DZ (单指令停)", type: "bool" },
   { key: "a",  label: "A字段(锁存)",   type: "sel", opts: [[0,"00 NOP"],[1,"01 LDDR1"],[2,"10 LDDR2"],[3,"11 LDIR"]] },
-  { key: "b",  label: "B字段(总线源)", type: "sel", opts: [[0,"000 NOP"],[1,"001 SW"],[2,"010 R2"],[3,"011 ALU"],[4,"100 Rs"],[5,"101 Rd"],[6,"110 PC"]] },
+  { key: "b",  label: "B字段(总线源)", type: "sel", opts: [[0,"000 NOP"],[1,"001 SW"],[2,"010 R2"],[3,"011 ALU"],[4,"100 Rs"],[5,"101 Rd"],[6,"110 PC"],[7,"111 保留"]] },
   { key: "ldri", label: "LDRi (写Rd)", type: "bool" },
   { key: "ldar", label: "LDAR (写AR)", type: "bool" },
   { key: "ld1",  label: "LD1 (PC方式)",type: "bool" },
@@ -626,7 +709,8 @@ const CM_FIELDS = [
   { key: "ld3",  label: "LD3 (R3)",    type: "bool" },
   { key: "p",    label: "P字段(测试)", type: "sel", opts: [
     [0,"0000 NOP"],[1,"0001 P(1)"],[2,"0010 P(2)"],[3,"0011 P(3)"],[4,"0100 P(4)"],
-    [5,"0101 P(5)"],[6,"0110 P(6)"],[7,"0111 P(7)清INTR"],[8,"1000 LDR1'"],
+    [5,"0101 P(5)"],[6,"0110 P(6)"],[7,"0111 P(7)"],[8,"1000 LDR1'"],
+    [9,"1001 P9"],[10,"1010 P10"],[11,"1011 P11"],[12,"1100 P12"],
     [13,"1101 LDPC"],[14,"1110 CN=1"],[15,"1111 LDR3'"],
   ] },
   { key: "ldcy", label: "LDCY (置Cy)", type: "bool" },
@@ -658,8 +742,13 @@ function buildCmEditorFields() {
 function syncFieldsToCmHex() {
   const f = {};
   for (const spec of CM_FIELDS) {
-    const raw = document.getElementById(`cmf-${spec.key}`).value;
-    f[spec.key] = spec.type === "hex" ? (parseInt(raw, 16) || 0) & 0x7F : (parseInt(raw, 10) || 0);
+    const input = document.getElementById(`cmf-${spec.key}`);
+    const raw = input.value.trim();
+    if (!raw || !input.checkValidity() || (spec.type === "hex" && !/^(?:[0-7]?[0-9a-f])$/i.test(raw))) {
+      document.getElementById("cmEditHex").value = "";
+      return;
+    }
+    f[spec.key] = parseInt(raw, spec.type === "hex" ? 16 : 10);
   }
   const word = (
     ((f.s & 0xF) << 28) | ((f.m & 1) << 27) | ((f.cs & 1) << 26) | ((f.we & 1) << 25) |
@@ -670,8 +759,42 @@ function syncFieldsToCmHex() {
   document.getElementById("cmEditHex").value = word.toString(16).toUpperCase().padStart(8, "0");
 }
 
+function syncHexToCmFields() {
+  const raw = document.getElementById("cmEditHex").value.trim();
+  if (!/^[0-9a-fA-F]{1,8}$/.test(raw)) return;
+  const w = (parseInt(raw, 16) >>> 0);
+  const fields = {
+    s: (w >>> 28) & 0xF,
+    m: (w >>> 27) & 1,
+    cs: (w >>> 26) & 1,
+    we: (w >>> 25) & 1,
+    dz: (w >>> 24) & 1,
+    a: (w >>> 22) & 3,
+    b: (w >>> 19) & 7,
+    ldri: (w >>> 18) & 1,
+    ldar: (w >>> 17) & 1,
+    ld1: (w >>> 16) & 1,
+    ys: (w >>> 14) & 3,
+    tj: (w >>> 13) & 1,
+    ld3: (w >>> 12) & 1,
+    p: (w >>> 8) & 0xF,
+    ldcy: (w >>> 7) & 1,
+    next_addr: w & 0x7F,
+  };
+  for (const spec of CM_FIELDS) {
+    const el = document.getElementById(`cmf-${spec.key}`);
+    if (!el) continue;
+    el.value = spec.type === "hex" ? hex2(fields[spec.key]) : String(fields[spec.key]);
+  }
+}
+
+function editorAddress() {
+  const raw = document.getElementById("cmEditAddr").value.trim();
+  return /^[0-7]?[0-9a-f]$/i.test(raw) ? parseInt(raw, 16) : null;
+}
+
 function loadCmAddrIntoEditor(addr) {
-  const row = cmRows[addr & 0x7F];
+  const row = cmRows[addr];
   if (!row) return;
   document.getElementById("cmEditAddr").value = hex2(row.addr);
   document.getElementById("cmEditHex").value = row.hex;
@@ -693,27 +816,39 @@ function renderCmTable() {
   const tbody = document.getElementById("cmTableBody");
   if (!tbody || !cmRows.length) return;
   const curUar = state ? state.registers.uAR : -1;
-  tbody.innerHTML = cmRows
-    .filter((r) => r.word !== 0 || r.addr === curUar)
-    .map((r) => `
-      <tr class="${r.addr === curUar ? "active-row" : ""}" data-cm-addr="${r.addr}">
-        <td><b>${hex2(r.addr)}H</b></td>
-        <td>${hex2(r.chips[0])}</td>
-        <td>${hex2(r.chips[1])}</td>
-        <td>${hex2(r.chips[2])}</td>
-        <td>${hex2(r.chips[3])}</td>
-        <td style="text-align:left;">${r.label ? `<b style="color:#7dd3fc;">${r.label}</b> · ` : ""}${r.desc}</td>
-      </tr>`)
-    .join("");
-  tbody.querySelectorAll("tr[data-cm-addr]").forEach((tr) => {
-    tr.addEventListener("click", () => loadCmAddrIntoEditor(parseInt(tr.dataset.cmAddr, 10)));
-  });
+  const showAll = document.getElementById("cmShowAll")?.checked;
+  tbody.replaceChildren();
+  for (const row of cmRows) {
+    if (!showAll && !row.word && !row.label && row.addr !== curUar) continue;
+    const tr = tbody.insertRow();
+    tr.dataset.cmAddr = row.addr;
+    tr.classList.toggle("active-row", row.addr === curUar);
+    const addr = document.createElement("b");
+    addr.textContent = `${hex2(row.addr)}H`;
+    tr.insertCell().append(addr);
+    for (const chip of row.chips) tr.insertCell().textContent = hex2(chip);
+    const desc = tr.insertCell();
+    desc.style.textAlign = "left";
+    if (row.label) {
+      const label = document.createElement("b");
+      label.style.color = "#7dd3fc";
+      label.textContent = row.label;
+      desc.append(label, " · ");
+    }
+    desc.append(row.desc);
+    tr.addEventListener("click", () => loadCmAddrIntoEditor(row.addr));
+  }
 }
 
 // ---------------- Wire Instrument & Keyboard Events ----------------
 
 function wireEvents() {
   wireScopeDrag();
+  const patchDialog = document.getElementById("patchDialog");
+  document.getElementById("closePatch").addEventListener("click", () => patchDialog.close());
+  patchDialog.addEventListener("click", (e) => {
+    if (e.target === patchDialog) patchDialog.close();
+  });
 
   document.getElementById("btnCloseScope").addEventListener("click", () => {
     scopeVisible = false;
@@ -744,31 +879,76 @@ function wireEvents() {
     if (e.target === progBackdrop) progBackdrop.classList.add("hidden");
   });
   document.getElementById("btnCmLoadAddr").addEventListener("click", () => {
-    const addr = parseInt(document.getElementById("cmEditAddr").value, 16) || 0;
+    const addr = editorAddress();
+    if (addr === null) return showToast("微地址范围为 00H～7FH", true);
     loadCmAddrIntoEditor(addr);
   });
+  document.getElementById("cmEditHex").addEventListener("input", syncHexToCmFields);
+  document.getElementById("cmShowAll").addEventListener("change", renderCmTable);
   document.getElementById("btnCmBurn").addEventListener("click", async () => {
     playClick("button");
-    const addr = (parseInt(document.getElementById("cmEditAddr").value, 16) || 0) & 0x7F;
+    const addr = editorAddress();
+    if (addr === null) return showToast("微地址范围为 00H～7FH", true);
     const hexStr = document.getElementById("cmEditHex").value.trim();
+    if (!/^[0-9a-f]{1,8}$/i.test(hexStr)) return showToast("请输入有效的 32 位微指令", true);
     const label = document.getElementById("cmEditLabel").value.trim();
-    await apiPost("/api/cm/write", { addr, hex: hexStr, label });
-    await fetchAndRenderCm();
-    loadCmAddrIntoEditor(addr);
-    showToast(`2816[${hex2(addr)}H] = 0x${hexStr.toUpperCase()} 写入完成`);
+    try {
+      await apiPost("/api/cm/write", { addr, hex: hexStr, label });
+      await fetchAndRenderCm();
+      loadCmAddrIntoEditor(addr);
+      showToast(`2816[${hex2(addr)}H] = 0x${hexStr.toUpperCase()} 写入完成`);
+    } catch (err) {
+      showToast(`写入失败: ${err.message}`, true);
+    }
+  });
+  document.getElementById("btnCmExport").addEventListener("click", () => {
+    const payload = {
+      format: "experiment_cpu_2816_rom_v1",
+      rows: cmRows
+        .filter((r) => r.word !== 0 || r.label)
+        .map((r) => ({ addr: r.addr, hex: r.hex, label: r.label || "" })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cm_2816_rom.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已导出 2816 控存镜像（${payload.rows.length} 条有效微指令）`);
+  });
+  const importInput = document.getElementById("cmImportFile");
+  document.getElementById("btnCmImport").addEventListener("click", () => {
+    importInput.value = "";
+    importInput.click();
+  });
+  importInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await apiPost("/api/cm/import", parsed);
+      playClick("button");
+      await fetchAndRenderCm();
+      const curAddr = editorAddress() ?? 0;
+      loadCmAddrIntoEditor(curAddr);
+      showToast(`2816 批量烧录成功（写入 ${res.imported} 条微指令）`);
+    } catch (err) {
+      showToast(`导入失败: ${err.message}`, true);
+    }
   });
   document.getElementById("btnCmReset").addEventListener("click", async () => {
     playClick("button");
     await apiPost("/api/cm/reset");
     await fetchAndRenderCm();
-    const curAddr = (parseInt(document.getElementById("cmEditAddr").value, 16) || 0) & 0x7F;
+    const curAddr = editorAddress() ?? 0;
     loadCmAddrIntoEditor(curAddr);
     showToast("已恢复 2816 出厂图 2-13 微程序");
   });
 
   // Physical keyboard shortcuts: Space = K (KQD), R = C (CLR), 0 = Fit full box, Esc = close popup
   window.addEventListener("keydown", async (e) => {
-    if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    if (patchDialog.open || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
     if (e.code === "Space") {
       e.preventDefault();
       hwHandlers.onButton("KQD", document.getElementById("btn-KQD"));

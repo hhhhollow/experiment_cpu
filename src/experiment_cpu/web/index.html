@@ -52,6 +52,8 @@
               <option value="T4" selected>T4</option>
               <option value="CN+8">CN+8</option>
               <option value="CY">CY</option>
+              <option value="DR1H">DR1H</option>
+              <option value="DR2H">DR2H</option>
               <option value="AR0">AR0</option>
               <option value="BUS0">BUS0</option>
             </select>
@@ -64,6 +66,8 @@
               <option value="T4">T4</option>
               <option value="CN+8" selected>CN+8</option>
               <option value="CY">CY</option>
+              <option value="DR1H">DR1H</option>
+              <option value="DR2H">DR2H</option>
               <option value="AR0">AR0</option>
               <option value="BUS0">BUS0</option>
             </select>
@@ -112,7 +116,11 @@
             <label>注释 <input id="cmEditLabel" type="text" placeholder="如 ADD" /></label>
             <button id="btnCmLoadAddr">读出</button>
             <button class="btn-burn" id="btnCmBurn">写入 2816</button>
+            <button id="btnCmExport" title="将 4×2816 (128×32位) 控存导出为 JSON 文件">导出 ROM</button>
+            <button id="btnCmImport" title="从 JSON 文件批量烧录 4×2816 控存">导入 ROM</button>
+            <input type="file" id="cmImportFile" accept=".json" style="display:none" />
             <button class="btn-restore" id="btnCmReset">恢复图2-13出厂</button>
+            <label class="prog-chk"><input type="checkbox" id="cmShowAll" /> 全部128单元</label>
           </div>
           <div class="cm-field-grid" id="cmFieldGrid"></div>
           <div class="prog-table-wrap">
@@ -127,6 +135,15 @@
       </div>
     </div>
   </div>
+
+  <dialog id="patchDialog" aria-labelledby="patchTitle">
+    <div class="inst-header">
+      <strong id="patchTitle">实验接线</strong>
+      <button class="inst-close" id="closePatch" aria-label="关闭接线面板">×</button>
+    </div>
+    <p>将表中对应跳线拨到水平档，即可接入所选信号。MAR 的 /Sd 输入低电平置位。</p>
+    <div id="patchInputs"></div>
+  </dialog>
 
   <!-- Minimal subtle physical feedback toast (only appears transiently on contention / jumper click) -->
   <div class="hw-toast" id="hwToast"></div>

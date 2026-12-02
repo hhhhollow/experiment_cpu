@@ -122,7 +122,7 @@ class MicroInstruction:
             parts.append("R3+1" if self.ld3 else "BUS->R3")
         if self.ldcy:
             parts.append("LDCY")
-        if 1 <= self.p <= 7:
+        if 1 <= self.p <= 12:
             parts.append(P_NAMES[self.p])
         if self.tj:
             parts.append("TJ")
@@ -224,7 +224,7 @@ def build_factory_microprogram() -> tuple[list[int], dict[int, str]]:
     # --- Public instruction fetch & interrupt check (55H, 5BH, 57H, 56H, 40H) ---
     put(0x55, "公操作: 判中断 P(6)", p=6, next_addr=0x5B)
     put(0x5B, "无中断 -> 取指", next_addr=0x57)
-    put(0x5F, "中断: F0H->AR", p=9, ldar=1, next_addr=0x5E)
+    put(0x5F, "中断: /P7 经 U9 送 F0H->AR", p=7, ldar=1, next_addr=0x5E)
     put(0x5E, "中断: PC->RAM", b=6, cs=1, we=1, next_addr=0x5D)
     put(0x5D, "中断: SW->PC", b=1, ld1=1, p=13, next_addr=0x57)
 

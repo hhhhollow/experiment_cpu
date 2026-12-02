@@ -1,24 +1,25 @@
 """Complete 3-board Computer Organization Trainer Machine (A-BOARD, B-BOARD, C-BOARD).
 
-Faithfully models:
+Digital model of the trainer's processor, control signals and jumper connections:
 - A-BOARD: Control switches, 74LS138/139 decoders, SW7..SW0, timing generator (T1..T4),
-           KDP/KQD/CLR buttons, TX1/TX2/TX3/TX4/TX8/TX9/TX jumpers, display LEDs.
-- B-BOARD: Dual DM74LS181N ALU, DR1/DR2 (74LS273), R0/R1/R2 (74LS299), R3 (74LS161x2),
-           CY (74LS74), M2114x2 256x8 SRAM, AR (74LS161x2), PC (74LS161x2), INTR,
-           TX1/TX2/TX9/TX10/TX11/TX12/TX14 jumpers, LEDs.
+           KDP/KQD/CLR buttons, TX1..TX9 & TX jumpers (3-speed RC osc, T2..T4 phase gating,
+           DZ/TJ stop enables, A/C bus mux, T4-gated SW->BUS, U9 vector output), display LEDs.
+- B-BOARD: Dual DM74LS181N ALU, DR1/DR2 (74LS273), R0/R1/R2 (74LS299) with TX3..TX8 & TX13
+           shift/rotate/chain wiring, U7 TL (74LS74) chain flip-flop, R3 (74LS161x2) with
+           OF overflow & TX15 P(6) mux (INTR vs R3 OF), CY (74LS74), M2114x2 256x8 SRAM,
+           AR (74LS161x2), PC (74LS161x2), INTR, TX1..TX15 jumpers, DR1H/DR2H/CN+8/CY/AR0/BUS0 pins.
 - C-BOARD: 4x2816 Control Memory (128x32), MIR (74LS273x4), uAR/MAR (74LS74x4),
            IR (74LS273), P(1)..P(6) branch logic, K40 button, TX1..TX7 jumpers, LEDs.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from .alu import ALUResult, alu_8bit
 from .memory import MainMemory
 from .microcode import (
-    MicroInstruction,
     build_factory_microprogram,
     decode_microinstruction,
 )
@@ -31,30 +32,54 @@ CONTROL_SWITCH_NAMES = (
 ENCODER_SWITCH_NAMES = ("L6", "L5", "L4", "L3", "L2", "L1", "L0")
 DATA_SWITCH_NAMES = ("SW7", "SW6", "SW5", "SW4", "SW3", "SW2", "SW1", "SW0")
 
-# Valid jumper options
-JUMPER_OPTIONS: dict[str, tuple[str, str]] = {
-    # A-BOARD
-    "A_TX1": ("vertical", "horizontal"),   # vertical=low freq, horizontal=high freq
-    "A_TX2": ("vertical", "horizontal"),   # vertical=low freq, horizontal=high freq
+# Valid jumper options — ALL 32 jumpers across A-BOARD (10), B-BOARD (15), C-BOARD (7)
+JUMPER_OPTIONS: dict[str, tuple[str, ...]] = {
+    # A-BOARD (10 jumpers)
+    "A_TX1": ("vertical", "horizontal"),   # vertical=+C_mid, horizontal=disconnect (3-speed RC osc)
+    "A_TX2": ("vertical", "horizontal"),   # vertical=+C_low, horizontal=disconnect (3-speed RC osc)
     "A_TX3": ("vertical", "horizontal"),   # DZ: vertical=enabled, horizontal=disabled(GND)
     "A_TX4": ("vertical", "horizontal"),   # TJ: vertical=enabled, horizontal=disabled(GND)
+    "A_TX5": ("vertical", "horizontal"),   # T4, T3, T2 select U10 or the +5V pull-up (Fig 2-9)
+    "A_TX6": ("vertical", "horizontal"),
+    "A_TX7": ("vertical", "horizontal"),
     "A_TX8": ("vertical", "horizontal"),   # vertical=A-board manual, horizontal=C-board microprogram
     "A_TX9": ("left", "right"),            # SW->BUS: left=continuous, right=T4-gated pulse
-    "A_TX":  ("vertical", "horizontal"),   # BUS LEDs enable: vertical=on, horizontal=off
-    # B-BOARD
+    "A_TX":  ("vertical", "horizontal"),   # U9 /OE: +5V (off) or backplane A15 (/P7)
+    # B-BOARD (15 jumpers)
     "B_TX1":  ("vertical", "horizontal"),  # ALU->BUS: vertical=controlled, horizontal=disabled(+5V)
-    "B_TX2":  ("horizontal", "vertical"),  # ALU CN: horizontal=CN switch, vertical=T4 clock
-    "B_TX9":  ("left", "right"),           # U18 AR->BUS: left=disabled(+5V), right=enabled(GND)
-    "B_TX10": ("left", "right"),           # RAM CS: left=controlled by CS, right=always selected(GND)
+    "B_TX2":  ("horizontal", "vertical", "ground"),  # CN switch, T4 or GND
+    # SR selects sign feedback or the external input. SL selects zero or the external input.
+    "B_TX3":  ("vertical", "horizontal"),  # R0-SR
+    "B_TX4":  ("vertical", "horizontal"),  # R0-SL
+    "B_TX5":  ("vertical", "horizontal"),  # R1-SR
+    "B_TX6":  ("vertical", "horizontal"),  # R1-SL
+    "B_TX7":  ("vertical", "horizontal"),  # R2-SR
+    "B_TX8":  ("vertical", "horizontal"),  # R2-SL
+    "B_TX9":  ("left", "right"),           # U18 AR->BUS (Fig 2-7): left=+5V(off), right=/(T3&WE)
+    "B_TX10": ("left", "right"),           # U14 inverts CS (left) or GND (right, RAM disabled)
     "B_TX11": ("vertical", "horizontal"),  # AR mode: vertical=parallel load, horizontal=count +1
     "B_TX12": ("vertical", "horizontal"),  # PC->BUS: vertical=controlled, horizontal=disabled(+5V)
+    "B_TX13": ("vertical", "horizontal"),  # Horizontal connects R1H to U7 pin 12 (TL-L D)
     "B_TX14": ("right", "left"),           # AR clock: right=T4, left=T3
-    # C-BOARD (MAR direct-set branch jumpers)
-    "C_TX4": ("vertical", "horizontal"),   # MAR3 branch enable (vertical=connected)
-    "C_TX5": ("vertical", "horizontal"),   # MAR2 branch enable
-    "C_TX6": ("vertical", "horizontal"),   # MAR1 branch enable
-    "C_TX7": ("vertical", "horizontal"),   # MAR0 branch enable
+    "B_TX15": ("vertical", "horizontal"),  # P(6) flag select: vertical=INTR interrupt, horizontal=R3 OF overflow
+    # C-BOARD (7 jumpers — MAR6..MAR0 direct-set /Sd, Fig 2-12)
+    "C_TX1": ("vertical", "horizontal"),   # MAR6..4 /PRE: onboard pull-up or external input
+    "C_TX2": ("vertical", "horizontal"),
+    "C_TX3": ("vertical", "horizontal"),
+    "C_TX4": ("vertical", "horizontal"),   # MAR3..0 /PRE: onboard /MS line or external input
+    "C_TX5": ("vertical", "horizontal"),
+    "C_TX6": ("vertical", "horizontal"),
+    "C_TX7": ("vertical", "horizontal"),
 }
+
+MAR_INPUTS = tuple(f"MAR{bit}" for bit in range(7))
+PATCH_JUMPERS = {pin: f"C_TX{7 - bit}" for bit, pin in enumerate(MAR_INPUTS)}
+PATCH_JUMPERS.update({f"R{i}-{end}": f"B_TX{base + 2 * i}"
+                      for i in range(3) for end, base in (("SR", 3), ("SL", 4))})
+PATCH_SOURCES = ("GND", "+5V", "CY", "INTR", "OF", "TL-R", "TL-L",
+                 *(f"R{i}{end}" for i in range(3) for end in ("H", "L")),
+                 *DATA_SWITCH_NAMES, *(f"T{i}" for i in range(1, 5)),
+                 *(f"/P{i}" for i in range(1, 16)), *(f"/MS{i}" for i in range(4)))
 
 
 @dataclass
@@ -129,6 +154,17 @@ class BusState:
     floating: bool
 
 
+@dataclass(slots=True)
+class PinSample:
+    """Settled datapath signals at one point in a clock transition."""
+    alu: ALUResult
+    bus: BusState
+    ar: int
+    dr1: int
+    dr2: int
+    cy: int
+
+
 class TrainerMachine:
     """Full state & cycle-accurate T1-T2-T3-T4 simulation of the 3-board lab trainer."""
 
@@ -140,22 +176,36 @@ class TrainerMachine:
         }
         self.kdp: int = 1  # Single-step by default (1=single-step, 0=continuous)
 
-        # Jumpers (defaults match Experiment 1 ready state on A+B boards)
+        # Jumpers (all 32 jumpers initialized to standard hardware defaults)
         self.jumpers: dict[str, str] = {
             "A_TX1": "vertical",
             "A_TX2": "vertical",
             "A_TX3": "horizontal",
             "A_TX4": "horizontal",
+            "A_TX5": "vertical",
+            "A_TX6": "vertical",
+            "A_TX7": "vertical",
             "A_TX8": "vertical",
             "A_TX9": "left",
             "A_TX":  "vertical",
             "B_TX1":  "vertical",
             "B_TX2":  "horizontal",
+            "B_TX3":  "vertical",
+            "B_TX4":  "vertical",
+            "B_TX5":  "vertical",
+            "B_TX6":  "vertical",
+            "B_TX7":  "vertical",
+            "B_TX8":  "vertical",
             "B_TX9":  "left",
             "B_TX10": "left",
             "B_TX11": "vertical",
             "B_TX12": "vertical",
+            "B_TX13": "vertical",
             "B_TX14": "right",
+            "B_TX15": "vertical",
+            "C_TX1": "vertical",
+            "C_TX2": "vertical",
+            "C_TX3": "vertical",
             "C_TX4": "vertical",
             "C_TX5": "vertical",
             "C_TX6": "vertical",
@@ -164,6 +214,7 @@ class TrainerMachine:
 
         # Board connectivity (Exp 1-4: A+B; Exp 5-6: A+B+C)
         self.c_board_connected: bool = False
+        self.patch_wires: dict[str, str] = {}
 
         # B-board registers & memory
         self.dr1: int = 0
@@ -172,6 +223,8 @@ class TrainerMachine:
         self.r1: int = 0
         self.r2: int = 0
         self.r3: int = 0
+        self.tl: int = 0           # U7 TL-R captures R0L on the R0 clock
+        self.tl_left: int = 0      # U7 TL-L captures R1H through TX13 on the R1 clock
         self.ar: int = 0
         self.pc: int = 0
         self.cy: int = 0
@@ -191,12 +244,85 @@ class TrainerMachine:
         self.t1_pulse_id: int = 0         # Increments on every cycle so UI blinks T1 LED
         self.last_t4_bus_value: int | None = None  # For A_TX9="right" transient flash display
         self.last_t3_u18_bus_value: int | None = None  # For B_TX9="right" T3 write flash display
+        self.last_cycle_phases: list[tuple[PinSample, PinSample]] = []
         self.stop_reason: str = "IDLE"
         self.trace: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------
     # Switch / Jumper / Button controls
     # ------------------------------------------------------------------
+
+    @property
+    def freq_mode(self) -> str:
+        """Return 3-speed RC oscillator setting from A_TX1 / A_TX2 (Fig 2-9, p.36)."""
+        t1 = self.jumpers["A_TX1"]
+        t2 = self.jumpers["A_TX2"]
+        if t1 == "horizontal" and t2 == "horizontal":
+            return "high"
+        if t1 != t2:
+            return "med"
+        return "low"
+
+    def phase_high(self, pin: int, phase: int = 0) -> bool:
+        """A phase is pulsed by U10 or held high by its jumper, even at rest."""
+        return pin == phase or (pin != 1 and self.jumpers[f"A_TX{9 - pin}"] == "horizontal")
+
+    def _branch_bits(self, ctrl: ActiveControls) -> int:
+        p = ctrl.p_field
+        if p == 1:
+            return self.ir >> 4
+        if p == 2:
+            return (self.ir >> 2) & 3
+        if p == 3:
+            return self.cy << 3
+        if p == 4:
+            return self.ir & 3
+        if p == 5:
+            return (self.r1 & 1) << 1
+        if p == 6:
+            flag = self.intr if self.jumpers["B_TX15"] == "vertical" else self.r3 == 0xFF
+            return flag << 2
+        return 0
+
+    def _wire_level(self, source: str, ctrl: ActiveControls, phase: int) -> int:
+        if source.startswith("/MS"):
+            bits = self._branch_bits(ctrl) if self.phase_high(4, phase) else 0
+            return 1 ^ ((bits >> int(source[3:])) & 1)
+        if source.startswith("/P"):
+            return int(ctrl.p_field != int(source[2:]))
+        if source.startswith("SW"):
+            return self.switches[source]
+        if source in ("T1", "T2", "T3", "T4"):
+            return int(self.phase_high(int(source[1]), phase))
+        if source.startswith("R"):
+            value = getattr(self, source[:2].lower())
+            return (value >> 7) if source[2] == "H" else (value & 1)
+        return {"GND": 0, "+5V": 1, "CY": self.cy, "INTR": self.intr,
+                "OF": int(self.r3 == 0xFF), "TL-R": self.tl, "TL-L": self.tl_left}[source]
+
+    def _apply_mar_presets(self, ctrl: ActiveControls, phase: int) -> None:
+        if not self.c_board_connected:
+            return
+        bits = self._branch_bits(ctrl) if self.phase_high(4, phase) else 0
+        for bit, pin in enumerate(MAR_INPUTS):
+            mask = 1 << bit
+            if self.jumpers[f"C_TX{7 - bit}"] == "horizontal":
+                source = self.patch_wires.get(pin)
+                asserted = source is not None and self._wire_level(source, ctrl, phase) == 0
+            else:
+                asserted = bool(bits & mask)
+            if asserted:
+                self.uar |= mask
+
+    def set_patch(self, pin: str, source: str | None) -> None:
+        if pin not in PATCH_JUMPERS or (source is not None and source not in PATCH_SOURCES):
+            raise ValueError("Unknown patch input or signal")
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
+        if source is None:
+            self.patch_wires.pop(pin, None)
+        else:
+            self.patch_wires[pin] = source
+        self._transition(clocks, 0, [])
 
     @property
     def sw_byte(self) -> int:
@@ -207,8 +333,15 @@ class TrainerMachine:
 
     def set_sw_byte(self, value: int) -> None:
         value &= 0xFF
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
         for i in range(8):
             self.switches[f"SW{i}"] = (value >> i) & 1
+        self._transition(clocks, 0, [])
+
+    def clear_switches(self) -> None:
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
+        self.switches = dict.fromkeys(self.switches, 0)
+        self._transition(clocks, 0, [])
 
     def set_switch(self, name: str, value: int) -> None:
         if name == "KDP":
@@ -216,7 +349,9 @@ class TrainerMachine:
             return
         if name not in self.switches:
             raise KeyError(f"Unknown switch: {name}")
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
         self.switches[name] = 1 if value else 0
+        self._transition(clocks, 0, [])
 
     def toggle_switch(self, name: str) -> int:
         if name == "KDP":
@@ -224,7 +359,7 @@ class TrainerMachine:
             return self.kdp
         if name not in self.switches:
             raise KeyError(f"Unknown switch: {name}")
-        self.switches[name] = 0 if self.switches[name] else 1
+        self.set_switch(name, 1 - self.switches[name])
         return self.switches[name]
 
     def set_jumper(self, name: str, position: str) -> None:
@@ -232,18 +367,22 @@ class TrainerMachine:
             raise KeyError(f"Unknown jumper: {name}")
         if position not in JUMPER_OPTIONS[name]:
             raise ValueError(f"Invalid position {position!r} for {name}")
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
         self.jumpers[name] = position
+        self._transition(clocks, 0, [])
 
     def toggle_jumper(self, name: str) -> str:
         if name not in JUMPER_OPTIONS:
             raise KeyError(f"Unknown jumper: {name}")
         opts = JUMPER_OPTIONS[name]
-        nxt = opts[1] if self.jumpers[name] == opts[0] else opts[0]
-        self.jumpers[name] = nxt
+        nxt = opts[(opts.index(self.jumpers[name]) + 1) % len(opts)]
+        self.set_jumper(name, nxt)
         return nxt
 
     def set_c_board_connected(self, connected: bool) -> None:
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
         self.c_board_connected = bool(connected)
+        self._transition(clocks, 0, [])
 
     def press_clr(self) -> None:
         """Press master clear button CLR (C on A-board)."""
@@ -254,7 +393,9 @@ class TrainerMachine:
         self.last_p_fired = 0
         self.last_t4_bus_value = None
         self.last_t3_u18_bus_value = None
+        self.last_cycle_phases = []
         self.stop_reason = "CLR"
+        self._apply_mar_presets(self.get_active_controls(), 0)
 
     def power_reset(self) -> None:
         """Power-cycle the trainer box: clears all volatile state, preserves 2816 EEPROM.
@@ -272,11 +413,14 @@ class TrainerMachine:
         """Press K40 button on C-board -> forces uAR = 40H (QD* entry)."""
         if self.c_board_connected:
             self.uar = 0x40
+            self._apply_mar_presets(self.get_active_controls(), 0)
             self.stop_reason = "K40"
 
     def press_intr(self) -> None:
         """Toggle/set manual interrupt switch on B-board."""
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
         self.intr = 0 if self.intr else 1
+        self._transition(clocks, 0, [])
 
     def press_kqd(self) -> dict[str, Any]:
         """Press start/step button KQD (K on A-board).
@@ -376,15 +520,20 @@ class TrainerMachine:
             dz=mir.dz,
             tj=mir.tj,
             p_field=mir.p,
-            f0_bus=1 if mir.p == 9 else 0,
+            f0_bus=int(mir.p == 7 and self.jumpers["A_TX"] == "horizontal"),
         )
 
-    def compute_alu(self, ctrl: ActiveControls | None = None) -> ALUResult:
+    def compute_alu(self, ctrl: ActiveControls | None = None, *, in_t4_pulse: bool = False) -> ALUResult:
         if ctrl is None:
             ctrl = self.get_active_controls()
-        # B_TX2="vertical" connects CN to T4 clock (reads as 0 at rest, toggles on scope)
-        cn_in = 0 if self.jumpers["B_TX2"] == "vertical" else ctrl.cn
+        source = self.jumpers["B_TX2"]
+        cn_in = ctrl.cn if source == "horizontal" else 0
+        if source == "vertical":
+            cn_in = int(in_t4_pulse or self.phase_high(4))
         return alu_8bit(self.dr1, self.dr2, ctrl.s_val, ctrl.m, cn_in)
+
+    def _ram_selected(self, ctrl: ActiveControls) -> bool:
+        return self.jumpers["B_TX10"] == "left" and bool(ctrl.cs)
 
     def compute_bus(
         self,
@@ -397,8 +546,10 @@ class TrainerMachine:
         """Evaluate the 8-bit shared data bus (BUS7..BUS0) and detect contention."""
         if ctrl is None:
             ctrl = self.get_active_controls()
+        in_t3_pulse = in_t3_pulse or self.phase_high(3)
+        in_t4_pulse = in_t4_pulse or self.phase_high(4)
         if alu_res is None:
-            alu_res = self.compute_alu(ctrl)
+            alu_res = self.compute_alu(ctrl, in_t4_pulse=in_t4_pulse)
 
         drivers: list[tuple[str, int]] = []
 
@@ -423,9 +574,8 @@ class TrainerMachine:
         if ctrl.r2_bus and not parallel_load_mode:
             drivers.append(("R2", self.r2))
 
-        # RAM -> BUS (when CS active and WE == 0)
-        ram_cs = (ctrl.cs == 1) or (self.jumpers["B_TX10"] == "right")
-        if ram_cs and ctrl.we == 0:
+        # U14 drives /CS = NOT(TX10 input), /WE = NOT(T3 AND WE).
+        if self._ram_selected(ctrl) and not (in_t3_pulse and ctrl.we):
             drivers.append(("RAM", self.ram.data[self.ar & 0xFF]))
 
         # B_TX9 == "right": Fig 2-7 wires TX9 right pin to U14 pin 3 = /(T3 & WE).
@@ -434,7 +584,7 @@ class TrainerMachine:
         if self.jumpers["B_TX9"] == "right" and in_t3_pulse and ctrl.we == 1:
             drivers.append(("AR(U18)", self.ar))
 
-        # Interrupt vector F0H -> BUS (microaddress 5FH)
+        # U9 drives the fixed byte while A15 (/P7) is selected and asserted.
         if ctrl.f0_bus:
             drivers.append(("VEC(F0H)", 0xF0))
 
@@ -464,8 +614,96 @@ class TrainerMachine:
     # Single CPU Cycle (T1 -> T2 -> T3 -> T4)
     # ------------------------------------------------------------------
 
+    def _clock_inputs(self, ctrl: ActiveControls, phase: int) -> set[str]:
+        """Levels on the actual clock pins, including the register load gates."""
+        t2 = self.phase_high(2, phase)
+        t3 = self.phase_high(3, phase)
+        t4 = self.phase_high(4, phase)
+        clocks = set()
+        if self.c_board_connected:
+            if t2:
+                clocks.add("MIR")
+            if t3:
+                clocks.add("MAR")
+        if ctrl.ldar and (t3 if self.jumpers["B_TX14"] == "left" else t4):
+            clocks.add("AR")
+        if t4:
+            for name, enable in (("DR1", ctrl.lddr1), ("DR2", ctrl.lddr2),
+                                 ("IR", ctrl.ldir and self.c_board_connected),
+                                 ("R0", ctrl.ldr0), ("R1", ctrl.ldr1), ("R2", ctrl.ldr2),
+                                 ("R3", ctrl.ldr3), ("PC", ctrl.ldpc), ("CY", ctrl.ldcy),
+                                 ("INTR", ctrl.p_field == 7)):
+                if enable:
+                    clocks.add(name)
+        return clocks
+
+    def _sample_pins(self, ctrl: ActiveControls, phase: int) -> PinSample:
+        alu = self.compute_alu(ctrl, in_t4_pulse=phase == 4)
+        bus = self.compute_bus(ctrl, in_t3_pulse=phase == 3, in_t4_pulse=phase == 4, alu_res=alu)
+        return PinSample(alu, bus, self.ar, self.dr1, self.dr2, self.cy)
+
+    def _latch(self, rising: set[str], ctrl: ActiveControls, pins: PinSample,
+               phase: int, events: list[str]) -> None:
+        # All flip-flops on these edges sample the same pre-edge state.
+        updates = {}
+        data = pins.bus.value
+        if "MIR" in rising:
+            updates["mir_word"] = self.cm[self.uar]
+        if "MAR" in rising:
+            updates["uar"] = self.mir_word & 0x7F
+        for name in ("DR1", "DR2", "IR"):
+            if name in rising:
+                updates[name.lower()] = data
+        for name in ("R0", "R1", "R2"):
+            if name in rising:
+                value = getattr(self, name.lower())
+                updates[name.lower()] = self._shift_74ls299(name, value, ctrl, phase, data)
+        if "R0" in rising:
+            updates["tl"] = self.r0 & 1
+        if "R1" in rising and self.jumpers["B_TX13"] == "horizontal":
+            updates["tl_left"] = self.r1 >> 7
+        if "R3" in rising:
+            updates["r3"] = (self.r3 + 1) & 0xFF if ctrl.ld3 else data
+        if "AR" in rising:
+            updates["ar"] = data if self.jumpers["B_TX11"] == "vertical" else (self.ar + 1) & 0xFF
+        if "PC" in rising:
+            updates["pc"] = data if ctrl.ld1 else (self.pc + 1) & 0xFF
+        if "CY" in rising:
+            updates["cy"] = pins.alu.carry_out
+        if "INTR" in rising:
+            # Model the clear operation shown at 58H using the /P7 strobe.
+            updates["intr"] = 0
+        for name, value in updates.items():
+            setattr(self, name, value)
+            events.append(f"{name.upper()} <= {value:02X}H")
+
+    def _transition(self, previous: set[str], phase: int, events: list[str]
+                    ) -> tuple[set[str], PinSample, PinSample]:
+        """Settle a clock transition or a change of a switch at rest."""
+        ctrl = self.get_active_controls()
+        first = pins = self._sample_pins(ctrl, phase)
+        last_write = None
+        for _ in range(16):
+            clocks = self._clock_inputs(ctrl, phase)
+            if self._ram_selected(ctrl) and ctrl.we and self.phase_high(3, phase):
+                write = (self.ar, pins.bus.value)
+                if write != last_write:
+                    self.ram.write(*write)
+                    events.append(f"RAM[{self.ar:02X}H] <= {pins.bus.value:02X}H")
+                    last_write = write
+            rising = clocks - previous
+            if not rising:
+                break
+            self._latch(rising, ctrl, pins, phase, events)
+            # Loading MIR or IR can create new gated clock edges while T3/T4 is high.
+            previous = clocks
+            ctrl = self.get_active_controls()
+            pins = self._sample_pins(ctrl, phase)
+        self._apply_mar_presets(ctrl, phase)
+        return clocks, first, pins
+
     def step_cycle(self) -> dict[str, Any]:
-        """Execute one complete T1 -> T2 -> T3 -> T4 timing cycle."""
+        """Advance one internal four-phase cycle, returning to idle between pulses."""
         self.cycle_count += 1
         self.t1_pulse_id += 1
         self.last_p_fired = 0
@@ -473,195 +711,43 @@ class TrainerMachine:
         self.last_t3_u18_bus_value = None
         events: list[str] = []
         timing_phases: list[str] = []
-
-        # === T1: Start timing pulse ===
+        self.last_cycle_phases = []
         exec_uar = self.uar
-
-        # === T2: C-board latches MIR = CM[uAR] ===
-        if self.c_board_connected:
-            self.mir_word = self.cm[self.uar & 0x7F] & 0xFFFFFFFF
+        clocks = self._clock_inputs(self.get_active_controls(), 0)
+        for phase in (1, 0, 2, 0, 3, 0, 4, 0):
+            event_count = len(events)
+            clocks, before, after = self._transition(clocks, phase, events)
+            self.last_cycle_phases.append((before, after))
+            if phase and len(events) != event_count:
+                timing_phases.append(f"T{phase}")
 
         ctrl = self.get_active_controls()
-        alu_res = self.compute_alu(ctrl)
-
-        # === T3: C-board loads sequential next uAR; RAM Write; AR if B_TX14==T3 ===
-        if self.c_board_connected:
-            mir = decode_microinstruction(self.mir_word)
-            self.uar = mir.next_addr & 0x7F
-
-        bus_t3 = self.compute_bus(ctrl, in_t3_pulse=True, in_t4_pulse=False, alu_res=alu_res)
-        if self.jumpers["B_TX9"] == "right" and ctrl.we == 1:
+        bus_t3 = self.last_cycle_phases[4][0].bus
+        bus_t4 = self.last_cycle_phases[6][0].bus
+        if self.jumpers["B_TX9"] == "right" and "AR(U18)" in bus_t3.drivers:
             self.last_t3_u18_bus_value = bus_t3.value
-
-        # RAM write happens strictly on T3 (U14 NANDs T3 & WE -> M2114 /WE).
-        # If A_TX9=="right", SW->BUS only drives on T4 and is NOT yet on BUS at T3!
-        ram_cs = (ctrl.cs == 1) or (self.jumpers["B_TX10"] == "right")
-        if ram_cs and ctrl.we == 1:
-            self.ram.write(self.ar, bus_t3.value)
-            timing_phases.append("T3(RAM写)")
-            events.append(f"RAM[{self.ar:02X}H] <= {bus_t3.value:02X}H")
-
-        # AR update at T3 if B_TX14 == "left"
-        if self.jumpers["B_TX14"] == "left" and ctrl.ldar:
-            timing_phases.append("T3(AR)")
-            if self.jumpers["B_TX11"] == "vertical":
-                self.ar = bus_t3.value & 0xFF
-                events.append(f"AR <= {self.ar:02X}H (T3)")
-            else:
-                self.ar = (self.ar + 1) & 0xFF
-                events.append(f"AR <= {self.ar:02X}H (+1,T3)")
-
-        # === T4: Simultaneous edge-triggered register updates ===
-        # Recompute bus with in_t4_pulse=True (handles A_TX9="right" T4-gated SW->BUS)
-        bus_t4 = self.compute_bus(ctrl, in_t3_pulse=False, in_t4_pulse=True, alu_res=alu_res)
-        if ctrl.sw_bus and self.jumpers["A_TX9"] == "right":
+        if self.jumpers["A_TX9"] == "right" and "SW" in bus_t4.drivers:
             self.last_t4_bus_value = bus_t4.value
+        if 1 <= ctrl.p_field <= 6:
+            self.last_p_fired = ctrl.p_field
+            events.append(f"P({ctrl.p_field}) -> uAR={self.uar:02X}H")
 
-        # Sample next register values simultaneously before committing
-        new_dr1 = self.dr1
-        new_dr2 = self.dr2
-        new_ir = self.ir
-        new_r0 = self.r0
-        new_r1 = self.r1
-        new_r2 = self.r2
-        new_r3 = self.r3
-        new_ar = self.ar
-        new_pc = self.pc
-        new_cy = self.cy
-        new_intr = self.intr
-        t4_latched = False
-
-        if ctrl.lddr1:
-            new_dr1 = bus_t4.value
-            events.append(f"DR1 <= {new_dr1:02X}H")
-            t4_latched = True
-        if ctrl.lddr2:
-            new_dr2 = bus_t4.value
-            events.append(f"DR2 <= {new_dr2:02X}H")
-            t4_latched = True
-        if ctrl.ldir and self.c_board_connected:
-            new_ir = bus_t4.value
-            events.append(f"IR <= {new_ir:02X}H")
-            t4_latched = True
-
-        ys = ctrl.ys_val
-        if ctrl.ldr0:
-            new_r0 = self._apply_74ls299(self.r0, ys, bus_t4.value)
-            events.append(f"R0 <= {new_r0:02X}H")
-            t4_latched = True
-        if ctrl.ldr1:
-            new_r1 = self._apply_74ls299(self.r1, ys, bus_t4.value)
-            events.append(f"R1 <= {new_r1:02X}H")
-            t4_latched = True
-        if ctrl.ldr2:
-            new_r2 = self._apply_74ls299(self.r2, ys, bus_t4.value)
-            events.append(f"R2 <= {new_r2:02X}H")
-            t4_latched = True
-
-        if ctrl.ldr3:
-            new_r3 = ((self.r3 + 1) & 0xFF) if ctrl.ld3 else bus_t4.value
-            events.append(f"R3 <= {new_r3:02X}H")
-            t4_latched = True
-
-        if self.jumpers["B_TX14"] == "right" and ctrl.ldar:
-            t4_latched = True
-            if self.jumpers["B_TX11"] == "vertical":
-                new_ar = bus_t4.value
-                events.append(f"AR <= {new_ar:02X}H")
-            else:
-                new_ar = (self.ar + 1) & 0xFF
-                events.append(f"AR <= {new_ar:02X}H (+1)")
-
-        if ctrl.ldpc:
-            t4_latched = True
-            if ctrl.ld1:
-                new_pc = bus_t4.value
-                events.append(f"PC <= {new_pc:02X}H")
-            else:
-                new_pc = (self.pc + 1) & 0xFF
-                events.append(f"PC <= {new_pc:02X}H (+1)")
-
-        if ctrl.ldcy:
-            new_cy = alu_res.carry_out
-            events.append(f"CY <= {new_cy}")
-            t4_latched = True
-
-        if ctrl.p_field == 7:
-            new_intr = 0
-            events.append("INTR <= 0")
-            t4_latched = True
-
-        if t4_latched:
-            timing_phases.append("T4")
-
-        # Commit T4 register updates
-        self.dr1 = new_dr1 & 0xFF
-        self.dr2 = new_dr2 & 0xFF
-        self.ir = new_ir & 0xFF
-        self.r0 = new_r0 & 0xFF
-        self.r1 = new_r1 & 0xFF
-        self.r2 = new_r2 & 0xFF
-        self.r3 = new_r3 & 0xFF
-        self.ar = new_ar & 0xFF
-        self.pc = new_pc & 0xFF
-        self.cy = new_cy & 1
-        self.intr = new_intr & 1
-
-        # === T4 Branch Logic on C-BOARD (P(1)..P(6), book p.47) ===
-        if self.c_board_connected and ctrl.source == "C_BOARD":
-            p = ctrl.p_field
-            if 1 <= p <= 6:
-                self.last_p_fired = p
-            or_mask = 0
-            # MS3 -> MAR3 (C_TX4)
-            if self.jumpers["C_TX4"] == "vertical":
-                if (p == 1 and ((self.ir >> 7) & 1)) or (p == 3 and self.cy):
-                    or_mask |= 0x08
-            # MS2 -> MAR2 (C_TX5)
-            if self.jumpers["C_TX5"] == "vertical":
-                of_or_intr = 1 if (self.r3 == 0xFF or self.intr == 1) else 0
-                if (p == 1 and ((self.ir >> 6) & 1)) or (p == 6 and of_or_intr):
-                    or_mask |= 0x04
-            # MS1 -> MAR1 (C_TX6)
-            if self.jumpers["C_TX6"] == "vertical":
-                if (
-                    (p == 1 and ((self.ir >> 5) & 1))
-                    or (p == 2 and ((self.ir >> 3) & 1))
-                    or (p == 4 and ((self.ir >> 1) & 1))
-                    or (p == 5 and (self.r1 & 1))
-                ):
-                    or_mask |= 0x02
-            # MS0 -> MAR0 (C_TX7)
-            if self.jumpers["C_TX7"] == "vertical":
-                if (
-                    (p == 1 and ((self.ir >> 4) & 1))
-                    or (p == 2 and ((self.ir >> 2) & 1))
-                    or (p == 4 and ((self.ir >> 0) & 1))
-                ):
-                    or_mask |= 0x01
-
-            if or_mask:
-                self.uar = (self.uar | or_mask) & 0x7F
-            if 1 <= p <= 6:
-                events.append(f"P({p}) -> uAR={self.uar:02X}H")
-
-        # === Stop Condition (Table 2-11, book p.40) ===
-        if self.kdp == 1:
+        # The stop logic is driven by the internal clock, before the output jumpers.
+        if self.kdp:
             self.running = False
             self.stop_reason = "KDP_SINGLE_STEP"
-        elif self.jumpers["A_TX4"] == "vertical" and ctrl.tj == 1:
+        elif self.jumpers["A_TX4"] == "vertical" and ctrl.tj:
             self.running = False
             self.stop_reason = "TJ_HALT"
-        elif self.jumpers["A_TX3"] == "vertical" and ctrl.dz == 1:
+        elif self.jumpers["A_TX3"] == "vertical" and ctrl.dz:
             self.running = False
             self.stop_reason = "DZ_SINGLE_INSTR"
         else:
             self.stop_reason = "RUNNING"
 
-        # Build complete micro-command & timing snapshot for lab reports (Exp 2/4)
         signals = self._summarize_microcommands(ctrl)
         timing_str = "KQD(" + ("+".join(timing_phases) if timing_phases else "T1~T4") + ")"
-        effective_bus = bus_t3 if (ram_cs and ctrl.we == 1 and bus_t4.floating) else bus_t4
+        effective_bus = bus_t3 if self._ram_selected(ctrl) and ctrl.we else bus_t4
 
         # Record trace entry
         entry = {
@@ -679,7 +765,8 @@ class TrainerMachine:
             "stop_reason": self.stop_reason,
             "regs": {
                 "DR1": self.dr1, "DR2": self.dr2,
-                "R0": self.r0, "R1": self.r1, "R2": self.r2,
+                "R0": self.r0, "R1": self.r1, "R2": self.r2, "R3": self.r3,
+                "TL": self.tl,
                 "AR": self.ar, "PC": self.pc, "IR": self.ir, "CY": self.cy,
             },
         }
@@ -754,15 +841,22 @@ class TrainerMachine:
                 break
         return steps
 
-    @staticmethod
-    def _apply_74ls299(val: int, ys: int, bus: int) -> int:
-        if ys == 0:
-            return val & 0xFF
-        if ys == 1:  # Right shift (serial in = 0, or arithmetic? hardware serial pin grounded = 0)
-            return (val >> 1) & 0xFF
-        if ys == 2:  # Left shift
-            return (val << 1) & 0xFF
-        return bus & 0xFF  # ys == 3: Parallel load
+    def _shift_74ls299(self, name: str, value: int, ctrl: ActiveControls, phase: int, bus: int) -> int:
+        mode = ctrl.ys_val
+        if mode == 0:
+            return value
+        if mode == 3:
+            return bus
+        right = mode == 1
+        pin = f"{name}-{'SR' if right else 'SL'}"
+        if self.jumpers[PATCH_JUMPERS[pin]] == "vertical":
+            serial = value >> 7 if right else 0
+        else:
+            source = self.patch_wires.get(pin)
+            serial = self._wire_level(source, ctrl, phase) if source else 0
+        if right:
+            return (serial << 7) | (value >> 1)
+        return ((value << 1) & 0xFF) | serial
 
     # ------------------------------------------------------------------
     # Experiment Presets (Jumpers & Board Connection Only!)
@@ -773,24 +867,38 @@ class TrainerMachine:
         # Reset switches to clean 0 state and clear timing
         for k in self.switches:
             self.switches[k] = 0
-        self.press_clr()
+        self.patch_wires.clear()
 
-        # Baseline safe jumpers
+        # Baseline safe defaults for all 32 jumpers
         self.jumpers.update({
             "A_TX1": "vertical",
             "A_TX2": "vertical",
             "A_TX3": "horizontal",
             "A_TX4": "horizontal",
+            "A_TX5": "vertical",
+            "A_TX6": "vertical",
+            "A_TX7": "vertical",
             "A_TX8": "vertical",
             "A_TX9": "left",
             "A_TX":  "vertical",
             "B_TX1":  "vertical",
             "B_TX2":  "horizontal",
+            "B_TX3":  "vertical",
+            "B_TX4":  "vertical",
+            "B_TX5":  "vertical",
+            "B_TX6":  "vertical",
+            "B_TX7":  "vertical",
+            "B_TX8":  "vertical",
             "B_TX9":  "left",
             "B_TX10": "left",
             "B_TX11": "vertical",
             "B_TX12": "vertical",
+            "B_TX13": "vertical",
             "B_TX14": "right",
+            "B_TX15": "vertical",
+            "C_TX1": "vertical",
+            "C_TX2": "vertical",
+            "C_TX3": "vertical",
             "C_TX4": "vertical",
             "C_TX5": "vertical",
             "C_TX6": "vertical",
@@ -816,6 +924,7 @@ class TrainerMachine:
         elif exp_num == 5:
             # Exp 5: A+B+C, A_TX8=horizontal, A_TX3/TX4=vertical, KDP=1
             self.c_board_connected = True
+            self.jumpers["A_TX"] = "horizontal"
             self.jumpers["A_TX8"] = "horizontal"
             self.jumpers["A_TX3"] = "vertical"
             self.jumpers["A_TX4"] = "vertical"
@@ -823,12 +932,14 @@ class TrainerMachine:
         elif exp_num == 6:
             # Exp 6: A+B+C, A_TX8=horizontal, A_TX3/TX4=vertical, KDP=1 (or 0 for continuous)
             self.c_board_connected = True
+            self.jumpers["A_TX"] = "horizontal"
             self.jumpers["A_TX8"] = "horizontal"
             self.jumpers["A_TX3"] = "vertical"
             self.jumpers["A_TX4"] = "vertical"
             self.kdp = 1
         else:
             raise ValueError(f"Unknown experiment number: {exp_num}")
+        self.press_clr()
 
     # ------------------------------------------------------------------
     # Control Memory (2816 EEPROM) Editor Helpers
@@ -852,11 +963,9 @@ class TrainerMachine:
         alu_res = self.compute_alu(ctrl)
         bus = self.compute_bus(ctrl, in_t4_pulse=False, alu_res=alu_res)
 
-        bus_led_val = bus.value if self.jumpers["A_TX"] == "vertical" else 0
-        high_freq = (
-            self.jumpers["A_TX1"] == "horizontal"
-            and self.jumpers["A_TX2"] == "horizontal"
-        )
+        bus_led_val = bus.value
+        freq_mode = self.freq_mode
+        high_freq = freq_mode == "high"
         mir_decoded = decode_microinstruction(self.mir_word)
 
         # P6..P1 LEDs on C-board reflect MIR P-field (1..6)
@@ -870,7 +979,9 @@ class TrainerMachine:
             "kdp": self.kdp,
             "sw_byte": self.sw_byte,
             "jumpers": dict(self.jumpers),
+            "patch_wires": dict(self.patch_wires),
             "c_board_connected": self.c_board_connected,
+            "freq_mode": freq_mode,
             "high_freq": high_freq,
             "running": self.running,
             "cycle_count": self.cycle_count,
@@ -896,10 +1007,15 @@ class TrainerMachine:
             "registers": {
                 "DR1": self.dr1,
                 "DR2": self.dr2,
+                "DR1H": (self.dr1 >> 7) & 1,
+                "DR2H": (self.dr2 >> 7) & 1,
                 "R0": self.r0,
                 "R1": self.r1,
                 "R2": self.r2,
                 "R3": self.r3,
+                "OF": 1 if self.r3 == 0xFF else 0,
+                "TL": self.tl,
+                "TL-L": self.tl_left,
                 "AR": self.ar,
                 "PC": self.pc,
                 "CY": self.cy,

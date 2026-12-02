@@ -11,11 +11,11 @@ html, body {
   overflow: hidden;
   user-select: none;
   background:
-    radial-gradient(ellipse at 50% 45%, #2b241d 0%, #171310 68%, #0d0b09 100%);
+    radial-gradient(ellipse at 50% 42%, #23272e 0%, #14171c 62%, #0b0d10 100%);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
 }
 
-/* Lab Desk Surface (subtle woodgrain / matte bench texture) */
+/* Lab Desk Surface (matte ESD bench mat with subtle fine texture) */
 .bench {
   width: 100vw;
   height: 100vh;
@@ -23,12 +23,13 @@ html, body {
   overflow: hidden;
   cursor: grab;
   background-image:
+    radial-gradient(circle at 50% 0%, rgba(148, 163, 184, 0.08) 0%, transparent 55%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 220, 175, 0.012) 0px,
-      rgba(255, 220, 175, 0.012) 2px,
-      transparent 2px,
-      transparent 9px
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 10px
     );
 }
 .bench.dragging { cursor: grabbing; }
@@ -100,16 +101,18 @@ html, body {
 .case-latch.left-bot  { left: -12px; top: 960px; width: 14px; height: 110px; }
 .case-latch.right-main{ right: -16px; top: 610px; width: 18px; height: 165px; border-radius: 5px; }
 
-/* Warm amber fiberglass/bakelite baseplate inside the suitcase */
+/* Warm amber phenolic fiberglass baseplate with subtle FR4 linen weave */
 .bakelite-bed {
   position: relative;
   width: 100%;
   height: 100%;
   border-radius: 10px;
   background:
-    radial-gradient(circle at 50% 40%, #c9942c 0%, #a8761c 62%, #865a12 100%);
+    repeating-linear-gradient(45deg, rgba(255, 232, 170, 0.03) 0px, rgba(255, 232, 170, 0.03) 2px, transparent 2px, transparent 6px),
+    repeating-linear-gradient(-45deg, rgba(60, 32, 4, 0.04) 0px, rgba(60, 32, 4, 0.04) 2px, transparent 2px, transparent 6px),
+    radial-gradient(circle at 50% 38%, #c79332 0%, #a5731d 60%, #7d5210 100%);
   box-shadow:
-    inset 0 8px 24px rgba(0, 0, 0, 0.72),
+    inset 0 10px 28px rgba(0, 0, 0, 0.78),
     inset 0 0 0 2px #47320d;
   overflow: visible;
   z-index: 3;
@@ -124,13 +127,14 @@ html, body {
   width: 940px;
   border-radius: 5px;
   background:
-    linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 18%, rgba(0,0,0,0.12) 100%),
-    linear-gradient(135deg, #0d7a47 0%, #09693c 48%, #075933 100%);
-  border: 2px solid #043e23;
+    linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 14%, rgba(0,0,0,0.16) 100%),
+    linear-gradient(135deg, #0b6f41 0%, #085c35 50%, #054728 100%);
+  border: 2px solid #03331c;
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.62),
-    0 2px 4px rgba(0, 0, 0, 0.7),
-    inset 0 1px 1px rgba(152, 255, 200, 0.28);
+    0 12px 26px rgba(0, 0, 0, 0.68),
+    0 3px 6px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px rgba(168, 255, 212, 0.32),
+    inset 0 -1px 2px rgba(0, 20, 10, 0.55);
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
 }
 
@@ -192,30 +196,6 @@ html, body {
   line-height: 1;
 }
 
-/* Decorative static jumper headers (e.g. B-board TX3..TX8, TX13, TX15; A-board TX5..TX7; C-board TX1..TX3) */
-.static-jmp {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  pointer-events: none;
-  z-index: 15;
-}
-.static-jmp .sj-base {
-  position: absolute;
-  inset: 2px;
-  border-radius: 2px;
-  background: linear-gradient(145deg, #2d323a, #111418);
-  border: 1px solid #4b5563;
-  box-shadow: 0 2px 3px rgba(0,0,0,0.65);
-}
-.static-jmp .sj-pin {
-  position: absolute;
-  width: 3.5px;
-  height: 3.5px;
-  background: #facc15;
-  border-radius: 1px;
-}
-
 /* Pin test header block (e.g. C-board P12..P7) */
 .pin-header-block {
   position: absolute;
@@ -229,6 +209,16 @@ html, body {
   border-radius: 2px;
   pointer-events: none;
   z-index: 15;
+}
+.pin-header-block.patch-trigger {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 23;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.pin-header-block.patch-trigger:hover {
+  border-color: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.65);
 }
 .pin-header-block span {
   width: 6px;
@@ -439,7 +429,7 @@ html, body {
   background: radial-gradient(circle at 35% 30%, #67e8f9, #0891b2 65%, #164e63 100%);
   box-shadow: 0 2px 4px rgba(0,0,0,0.5);
 }
-/* 2816 DIP chip seated inside ZIF */
+/* 2816 DIP chip seated inside ZIF (with metallic side IC pins) */
 .zif-chip {
   position: absolute;
   left: 15px;
@@ -447,13 +437,24 @@ html, body {
   width: 50px;
   height: 82px;
   border-radius: 3px;
-  background: linear-gradient(135deg, #2c3036 0%, #15171a 100%);
+  background: linear-gradient(135deg, #32373e 0%, #171a1e 60%, #101215 100%);
   border: 1px solid #090a0c;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 3px 6px rgba(0,0,0,0.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 4px 8px rgba(0,0,0,0.6);
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.zif-chip::before,
+.zif-chip::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 4px;
+  background: repeating-linear-gradient(180deg, #e2e8f0 0px, #94a3b8 3px, transparent 3px, transparent 6px);
+}
+.zif-chip::before { left: -5px; }
+.zif-chip::after  { right: -5px; }
 .zif-sticker {
   width: 30px;
   height: 30px;
@@ -488,16 +489,16 @@ html, body {
   height: 10px;
   border-radius: 50%;
   margin-bottom: 3px;
-  background: radial-gradient(circle at 35% 30%, #6e1f1f, #360b0b 75%);
-  border: 1px solid #1f0909;
-  box-shadow: inset 0 1px 2px rgba(0,0,0,0.75);
+  background: radial-gradient(circle at 32% 28%, #5b1717 0%, #2b0808 72%, #190404 100%);
+  border: 1px solid #160505;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.12);
   transition: all 0.08s ease;
 }
 .hw-switch.led-on .sw-mini-led,
 .hw-switch.led-c .sw-mini-led {
-  background: radial-gradient(circle at 35% 30%, #ffffff 5%, #ff8a8a 34%, #ef4444 75%, #b91c1c 100%);
+  background: radial-gradient(circle at 35% 30%, #ffffff 6%, #ff9999 30%, #ef4444 70%, #b91c1c 100%);
   border-color: #fecaca;
-  box-shadow: 0 0 8px 3px #f87171, 0 0 18px 6px rgba(239, 68, 68, 0.85);
+  box-shadow: 0 0 8px 3px #f87171, 0 0 18px 6px rgba(239, 68, 68, 0.9);
 }
 
 /* Outer cream rectangular shroud */
@@ -505,28 +506,30 @@ html, body {
   width: 25px;
   height: 30px;
   border-radius: 3px;
-  background: linear-gradient(180deg, #dcd7cb 0%, #c6bfb0 60%, #9f9888 100%);
-  border: 1px solid #6b6457;
+  background: linear-gradient(180deg, #e2ddd2 0%, #c6bfb0 58%, #989080 100%);
+  border: 1px solid #5c5549;
   box-shadow:
-    0 5px 8px rgba(0, 0, 0, 0.62),
-    inset 0 1px 1px rgba(255, 255, 255, 0.85);
+    0 5px 9px rgba(0, 0, 0, 0.68),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 3px rgba(60, 52, 42, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 /* Inner raised tactile plunger (pops OUT = 0, locks IN = 1) */
 .hw-switch .sw-cap {
   width: 17px;
   height: 21px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #faf7f0 0%, #ede7da 55%, #d6cfc0 100%);
-  border: 1px solid #8c8475;
+  background: linear-gradient(180deg, #fffdf9 0%, #f1ebe0 52%, #d8d0c0 100%);
+  border: 1px solid #8a8272;
   box-shadow:
-    0 4px 4px rgba(0, 0, 0, 0.45),
-    inset 0 2px 1px rgba(255, 255, 255, 0.95);
-  transform: translateY(-2px);
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.08s ease;
+    0 4px 5px rgba(0, 0, 0, 0.52),
+    inset 0 2px 1px rgba(255, 255, 255, 0.98);
+  transform: translateY(-2.5px);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.08s ease, border-color 0.08s ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -536,19 +539,31 @@ html, body {
   width: 6px;
   height: 11px;
   border-radius: 1px;
-  background: linear-gradient(90deg, rgba(0,0,0,0.06), rgba(255,255,255,0.6), rgba(0,0,0,0.08));
+  background: linear-gradient(90deg, rgba(0,0,0,0.08), rgba(255,255,255,0.7), rgba(0,0,0,0.1));
 }
 .hw-switch:hover .sw-housing {
   border-color: #fde047;
-}
-/* Depressed / Latched = 1 state! */
-.hw-switch.latched .sw-cap {
-  transform: translateY(2px) scale(0.93);
-  background: linear-gradient(180deg, #d7d1c3 0%, #e5dfd1 100%);
-  border-color: #ef4444;
   box-shadow:
-    inset 0 3px 6px rgba(0, 0, 0, 0.45),
-    0 0 6px rgba(239, 68, 68, 0.55);
+    0 5px 9px rgba(0, 0, 0, 0.68),
+    0 0 8px rgba(250, 204, 21, 0.55),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+/* Depressed / Latched = 1 state: clearly seated down inside housing with red LED rim sheen */
+.hw-switch.latched .sw-housing {
+  background: linear-gradient(180deg, #b8b0a0 0%, #a09888 100%);
+  border-color: #b91c1c;
+  box-shadow:
+    0 3px 5px rgba(0, 0, 0, 0.65),
+    inset 0 3px 6px rgba(30, 12, 12, 0.55),
+    0 0 6px rgba(239, 68, 68, 0.35);
+}
+.hw-switch.latched .sw-cap {
+  transform: translateY(2.5px) scale(0.90);
+  background: linear-gradient(180deg, #d8c8c0 0%, #e5dbd5 60%, #cfc4bc 100%);
+  border-color: #dc2626;
+  box-shadow:
+    inset 0 3px 6px rgba(45, 10, 10, 0.45),
+    0 0 5px rgba(239, 68, 68, 0.45);
 }
 
 .hw-switch .sw-lbl {
@@ -556,83 +571,98 @@ html, body {
   font-family: ui-monospace, monospace;
   font-size: 10px;
   font-weight: 800;
-  color: rgba(244, 255, 248, 0.95);
-  text-shadow: 0 1px 0 rgba(0, 28, 12, 0.8);
+  color: rgba(244, 255, 248, 0.96);
+  text-shadow: 0 1px 1px rgba(0, 24, 10, 0.85);
   white-space: nowrap;
 }
 
-/* Momentary Blue Push Buttons (K = KQD, C = CLR) */
+/* Momentary Blue Push Buttons (KQD 启动, CLR 清零) */
 .hw-btn-blue {
   position: absolute;
   width: 34px;
   height: 36px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #3b424c 0%, #1e232a 100%);
-  border: 1.5px solid #101318;
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255,255,255,0.18);
+  border-radius: 5px;
+  background: linear-gradient(180deg, #434b56 0%, #232932 55%, #161a20 100%);
+  border: 1.5px solid #0d1014;
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255,255,255,0.22);
   cursor: pointer;
   z-index: 22;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .hw-btn-blue .blue-cap {
-  width: 21px;
-  height: 22px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 65%, #1e3a8a 100%);
-  border: 1px solid #60a5fa;
+  width: 22px;
+  height: 23px;
+  border-radius: 3.5px;
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 48%, #1d4ed8 85%, #1e3a8a 100%);
+  border: 1px solid #93c5fd;
   box-shadow:
-    0 4px 5px rgba(0, 0, 0, 0.55),
-    inset 0 2px 2px rgba(191, 219, 254, 0.65);
-  transform: translateY(-2px);
-  transition: transform 0.06s ease, box-shadow 0.06s ease;
+    0 4px 6px rgba(0, 0, 0, 0.6),
+    inset 0 2px 2px rgba(219, 234, 254, 0.8),
+    inset 0 -2px 3px rgba(15, 23, 80, 0.45);
+  transform: translateY(-2.5px);
+  transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.08s ease;
 }
-.hw-btn-blue:hover { border-color: #60a5fa; }
+.hw-btn-blue:hover {
+  border-color: #60a5fa;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.75), 0 0 12px rgba(96, 165, 250, 0.6);
+}
+.hw-btn-blue:hover .blue-cap {
+  filter: brightness(1.08);
+}
 .hw-btn-blue.pressed .blue-cap,
 .hw-btn-blue:active .blue-cap {
-  transform: translateY(2px) scale(0.92);
-  box-shadow: inset 0 3px 6px rgba(0,0,0,0.65);
+  transform: translateY(2px) scale(0.91);
+  box-shadow: inset 0 3px 6px rgba(10, 20, 60, 0.75);
 }
 
-/* Square Tactile Buttons (DP, K40, INTR) */
+/* Square Tactile Buttons (KDP, K40, INTR) */
 .hw-btn-sq {
   position: absolute;
   width: 32px;
   height: 32px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #e7e2d7 0%, #bdb6a7 100%);
-  border: 1.5px solid #696357;
-  box-shadow: 0 5px 9px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.9);
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ece7dc 0%, #c1baaa 60%, #9b9485 100%);
+  border: 1.5px solid #5f594e;
+  box-shadow: 0 5px 10px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.92);
   cursor: pointer;
   z-index: 22;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .hw-btn-sq .sq-cap {
   width: 19px;
   height: 19px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #faf7f0 0%, #ddd6c7 100%);
+  border-radius: 2.5px;
+  background: linear-gradient(180deg, #fffdf9 0%, #e1dacb 100%);
   border: 1px solid #8a8275;
-  box-shadow: 0 3px 4px rgba(0,0,0,0.45), inset 0 1px 1px #fff;
-  transform: translateY(-1.5px);
+  box-shadow: 0 3px 5px rgba(0,0,0,0.48), inset 0 1.5px 1px #fff;
+  transform: translateY(-2px);
   transition: transform 0.07s ease, box-shadow 0.07s ease;
 }
 .hw-btn-sq.dark-cap .sq-cap {
-  background: linear-gradient(180deg, #4b5563 0%, #1f2937 100%);
-  border-color: #111827;
+  background: linear-gradient(180deg, #525d6d 0%, #26303d 65%, #161c24 100%);
+  border-color: #0f141a;
+  box-shadow: 0 3px 5px rgba(0,0,0,0.6), inset 0 1px 1px rgba(255,255,255,0.28);
 }
-.hw-btn-sq:hover { border-color: #fde047; }
+.hw-btn-sq:hover {
+  border-color: #fde047;
+  box-shadow: 0 5px 10px rgba(0,0,0,0.68), 0 0 10px rgba(250, 204, 21, 0.55);
+}
 .hw-btn-sq.latched .sq-cap,
 .hw-btn-sq.pressed .sq-cap,
 .hw-btn-sq:active .sq-cap {
-  transform: translateY(2px) scale(0.91);
-  box-shadow: inset 0 3px 5px rgba(0,0,0,0.55);
+  transform: translateY(2px) scale(0.90);
+  box-shadow: inset 0 3px 6px rgba(0,0,0,0.62);
 }
 .hw-btn-sq.latched {
-  box-shadow: 0 4px 8px rgba(0,0,0,0.65), 0 0 10px rgba(239, 68, 68, 0.7);
+  box-shadow: 0 4px 8px rgba(0,0,0,0.68), 0 0 12px rgba(239, 68, 68, 0.78);
   border-color: #ef4444;
 }
 
@@ -683,32 +713,42 @@ html, body {
   position: absolute;
   width: 6px;
   height: 6px;
-  border-radius: 1px;
-  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 55%, #854d0e 100%);
-  box-shadow: 0 0 0 2px #14171c, 0 2px 3px rgba(0,0,0,0.7);
+  border-radius: 1.5px;
+  background: radial-gradient(circle at 32% 28%, #fffbeb 0%, #facc15 50%, #a16207 100%);
+  box-shadow: 0 0 0 2px #14171c, 0 2px 3px rgba(0,0,0,0.75);
 }
 /* L-shaped 3-pin header (vertical vs horizontal) */
 .hw-jumper.vh .p-corner { left: 6px;  top: 17px; }
 .hw-jumper.vh .p-top    { left: 6px;  top: 5px;  }
 .hw-jumper.vh .p-right  { left: 18px; top: 17px; }
+.hw-jumper.vh .p-ground { left: -6px; top: 17px; }
+.hw-jumper.vh.pos-ground .shunt { left: -9px; top: 14px; width: 24px; height: 12px; }
 
 /* Linear 3-pin header (left vs right) */
 .hw-jumper.lr .p-left   { left: 2px;  top: 12px; }
 .hw-jumper.lr .p-mid    { left: 12px; top: 12px; }
 .hw-jumper.lr .p-right  { left: 22px; top: 12px; }
 
-/* Glossy black jumper shunt cap bridging the 2 active pins */
+/* Glossy black jumper shunt cap with molded ridge stripe for instant orientation reading */
 .hw-jumper .shunt {
   position: absolute;
   border-radius: 2.5px;
-  background: linear-gradient(145deg, #3b414a 0%, #171a20 55%, #0c0e12 100%);
-  border: 1px solid #6b7280;
-  box-shadow: 0 3px 6px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.28);
+  background: linear-gradient(145deg, #4b525e 0%, #1d2129 52%, #0c0e12 100%);
+  border: 1px solid #8691a0;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.35);
   transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.hw-jumper .shunt::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
 .hw-jumper:hover .shunt {
-  border-color: #facc15;
-  box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 3px 6px rgba(0,0,0,0.8);
+  border-color: #fde047;
+  box-shadow: 0 0 11px rgba(250, 204, 21, 0.85), 0 3px 6px rgba(0,0,0,0.85);
 }
 
 /* Shunt positions */
@@ -718,26 +758,26 @@ html, body {
 .hw-jumper.lr.pos-right      .shunt { left: 10px; top: 9px;  width: 20px; height: 12px; }
 
 /* ==========================================================================
-   Realistic Diffused LEDs (Rectangular Yellow Banks & Domed Round LEDs)
+   Realistic Diffused LEDs (High-Contrast Rectangular Banks & Domed Round LEDs)
    ========================================================================== */
 .led-rect {
   position: absolute;
   width: 9px;
   height: 15px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #b0a24b 0%, #86782a 55%, #5e531b 100%);
-  border: 1px solid #3c3612;
-  box-shadow: inset 0 2px 3px rgba(255, 250, 205, 0.3), 0 2px 3px rgba(0,0,0,0.55);
-  transition: background 0.05s, box-shadow 0.05s;
+  background: linear-gradient(180deg, #5d5524 0%, #3d3716 55%, #26220d 100%);
+  border: 1px solid #1b1808;
+  box-shadow: inset 0 1.5px 2px rgba(255, 248, 190, 0.22), 0 2px 3px rgba(0,0,0,0.65);
+  transition: background 0.05s, box-shadow 0.05s, border-color 0.05s;
   pointer-events: none;
   z-index: 16;
 }
 .led-rect.on {
-  background: linear-gradient(180deg, #ffffff 0%, #fef08a 40%, #facc15 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #fef08a 38%, #facc15 100%);
   border-color: #fef9c3;
   box-shadow:
-    0 0 8px 3px #fde047,
-    0 0 20px 6px rgba(250, 204, 21, 0.85),
+    0 0 9px 3px #fde047,
+    0 0 22px 7px rgba(250, 204, 21, 0.9),
     inset 0 0 4px #fff;
 }
 
@@ -746,16 +786,16 @@ html, body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.55);
-  box-shadow: 0 2px 4px rgba(0,0,0,0.6), inset 2px 2px 3px rgba(255,255,255,0.35);
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.68), inset 2px 2px 3px rgba(255,255,255,0.3);
   transition: background 0.06s, box-shadow 0.06s;
   pointer-events: none;
   z-index: 16;
 }
-.led-round.red    { background: radial-gradient(circle at 35% 30%, #992626, #5c1010 75%); }
-.led-round.yellow { background: radial-gradient(circle at 35% 30%, #998b2e, #594f13 75%); }
-.led-round.green  { background: radial-gradient(circle at 35% 30%, #277a42, #114521 75%); }
-.led-round.amber  { background: radial-gradient(circle at 35% 30%, #9a6020, #59330c 75%); }
+.led-round.red    { background: radial-gradient(circle at 32% 28%, #7a1c1c, #3b0808 75%); }
+.led-round.yellow { background: radial-gradient(circle at 32% 28%, #6d621d, #362f09 75%); }
+.led-round.green  { background: radial-gradient(circle at 32% 28%, #1e6234, #0b2d15 75%); }
+.led-round.amber  { background: radial-gradient(circle at 32% 28%, #744415, #3a1f06 75%); }
 
 .led-round.red.on {
   background: radial-gradient(circle at 35% 30%, #fff 6%, #fca5a5 38%, #ef4444 100%);
@@ -939,7 +979,9 @@ html, body {
   font-size: 11.5px;
 }
 .scope-cursors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.scope-cursors input[type="range"] { width: 100%; }
+.scope-cursors input[type="range"] { width: 100%; cursor: pointer; }
+#curASlider { accent-color: #facc15; }
+#curBSlider { accent-color: #22d3ee; }
 
 .scope-readout {
   background: #0f141a;
@@ -953,7 +995,81 @@ html, body {
 #deltaTLabel { font-size: 12.5px; font-weight: 800; color: #4ade80; }
 .scope-sub { font-size: 10.5px; color: #94a3b8; line-height: 1.4; }
 
-/* 2816 Programmer Modal */
+/* Patch Wiring Trigger & Modal */
+.patch-button {
+  position: absolute;
+  z-index: 23;
+  cursor: pointer;
+  color: rgba(244, 255, 248, 0.94);
+  background: rgba(7, 52, 30, 0.92);
+  border: 1px solid rgba(220, 246, 230, 0.72);
+  border-radius: 3px;
+  padding: 2px 7px;
+  font-family: ui-monospace, "SF Mono", "PingFang SC", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.patch-button:hover {
+  border-color: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+}
+.patch-button.has-wires {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  background: rgba(12, 68, 86, 0.94);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+#patchDialog {
+  margin: auto;
+  padding: 14px 16px 16px;
+  color: #e5e7eb;
+  background: linear-gradient(160deg, #383f49 0%, #232830 55%, #181c22 100%);
+  border: 2px solid #4d5663;
+  border-radius: 12px;
+  width: min(480px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  font-family: ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace;
+}
+#patchDialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+}
+#patchDialog .inst-header {
+  cursor: default;
+  margin-bottom: 10px;
+}
+#patchDialog p {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+#patchInputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+#patchInputs label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+#patchInputs select {
+  color: #f1f5f9;
+  background: #11151b;
+  border: 1px solid #3f4856;
+  border-radius: 5px;
+  padding: 5px 6px;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+}
+
 .programmer-backdrop {
   position: fixed;
   inset: 0;
@@ -995,6 +1111,15 @@ html, body {
 .prog-bar button:hover { border-color: #38bdf8; }
 .prog-bar .btn-burn { background: #15803d; border-color: #22c55e; font-weight: 700; }
 .prog-bar .btn-restore { background: #7f1d1d; border-color: #ef4444; }
+.prog-bar .prog-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+}
+.prog-bar .prog-chk input { width: auto; margin: 0; }
 
 .cm-field-grid {
   display: grid;
