@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -28,8 +30,38 @@ def _req_expect_status(url: str, payload: dict | None = None) -> tuple[int, byte
         return exc.code, exc.read()
 
 
-def test_http_server_full_workflow() -> None:
-    httpd, port = create_server("127.0.0.1", 18765)
+def test_continuous_ram_read_on_panel_and_scope(tmp_path: Path) -> None:
+    server, port = create_server("127.0.0.1", 0, eeprom_path=tmp_path / "scope.json")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}/api"
+    try:
+        _req(base + "/preset", {"exp": 1})
+        for jumper in ("A_TX1", "A_TX2", "A_TX8"):
+            _req(base + "/jumper", {"name": jumper, "position": "horizontal"})
+        _req(base + "/ram/write", {"addr": 0, "value": 0x5A})
+        _req(base + "/external", {"action": "set_gate", "id": "sel", "op": "NOT", "inputs": ["T4"]})
+        _req(base + "/patch", {"pin": "CS", "source": "EXT:sel"})
+        _req(base + "/switch", {"name": "KDP", "value": 0})
+        _req(base + "/button", {"button": "KQD"})
+        _, state, _ = _req(base + "/state")
+        assert json.loads(state)["bus"]["bit_states"] == "ZZZZZZZZ"
+        status, body, _ = _req(base + "/scope?ch1=T1&ch2=BUS1&timebase=100")
+        scope = json.loads(body)
+        assert status == 200 and scope["triggered"]
+        rising = [
+            next(t for t, level in zip(scope["times_ns"], scope[channel]) if level == "1")
+            for channel in ("y1_states", "y2_states")
+        ]
+        assert 122 <= rising[1] - rising[0] <= 128
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_http_server_full_workflow(tmp_path: Path) -> None:
+    httpd, port = create_server("127.0.0.1", 0, eeprom_path=tmp_path / "eeprom1.json")
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     base = f"http://127.0.0.1:{port}"
@@ -39,6 +71,7 @@ def test_http_server_full_workflow() -> None:
             ("/", "text/html"),
             ("/styles.css", "text/css"),
             ("/app.js", "javascript"),
+            ("/camera.js", "javascript"),
             ("/pcb_model.js", "javascript"),
         ]:
             status, body, ctype = _req(base + path)
@@ -154,9 +187,9 @@ def test_http_server_full_workflow() -> None:
         httpd.server_close()
 
 
-def test_cm_import_is_atomic_and_editor_roundtrips_all_encodings() -> None:
+def test_cm_import_is_atomic_and_editor_roundtrips_all_encodings(tmp_path: Path) -> None:
     """Acceptance tests for all 3 2816 EEPROM programmer data-safety & XSS issues."""
-    httpd, port = create_server("127.0.0.1", 18775)
+    httpd, port = create_server("127.0.0.1", 0, eeprom_path=tmp_path / "eeprom2.json")
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     base = f"http://127.0.0.1:{port}"
@@ -236,3 +269,258 @@ def test_cm_import_is_atomic_and_editor_roundtrips_all_encodings() -> None:
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_api_hardening_legacy_hex_import_scope_400_and_frontend_guards(tmp_path: Path) -> None:
+    """Regression tests for Issues 6B, 8, 9, 10, 11, and 12."""
+    httpd, port = create_server("127.0.0.1", 0, eeprom_path=tmp_path / "eeprom3.json")
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        # Issue 6B: /api/scope/probes exposes full board probes; unknown probe returns 400
+        status, body, _ = _req(base + "/api/scope/probes")
+        assert status == 200
+        probes_data = json.loads(body)
+        for expected_probe in ("T1", "BUS7", "R0-SR", "TL-R", "INTR", "OF", "P12", "/P7", "MAR6", "/SW-BUS"):
+            assert expected_probe in probes_data["probes"]
+        code, _ = _req_expect_status(base + "/api/scope?ch1=NO_SUCH_PIN&ch2=T4")
+        assert code == 400
+        code, _ = _req_expect_status(base + "/api/scope?ch1=T4&ch2=BAD_PIN")
+        assert code == 400
+        code, _ = _req_expect_status(base + "/api/scope?ch1=T4&ch2=CN%2B8&timebase=not_a_number")
+        assert code == 400
+
+        # Issue 8: Legacy {"words": ..., "labels": {"10": ..., "20": ..., "55": ...}} parses hex keys!
+        status, body, _ = _req(base + "/api/cm/import", {
+            "replace_all": True,
+            "words": [0] * 128,
+            "labels": {"10": "X=00直接", "20": "LAD", "55": "公操作"},
+        })
+        assert status == 200
+        imp_res = json.loads(body)
+        assert "state" in imp_res
+        _, body, _ = _req(base + "/api/cm")
+        rows = json.loads(body)["rows"]
+        assert rows[0x10]["label"] == "X=00直接"
+        assert rows[0x20]["label"] == "LAD"
+        assert rows[0x55]["label"] == "公操作"
+        assert rows[10]["label"] == "" and rows[20]["label"] == "" and rows[55]["label"] == ""
+
+        # Explicit decimal keys covering >= 80 still supported unambiguously
+        status, _, _ = _req(base + "/api/cm/import", {
+            "replace_all": True,
+            "words": [0] * 128,
+            "labels": {"0": "KT", "85": "公操作DEC", "96": "MUL"},
+        })
+        assert status == 200
+        _, body, _ = _req(base + "/api/cm")
+        rows = json.loads(body)["rows"]
+        assert rows[0]["label"] == "KT"
+        assert rows[85]["label"] == "公操作DEC"
+        assert rows[96]["label"] == "MUL"
+
+        # Restore factory ROM (and verify response includes synced state)
+        status, body, _ = _req(base + "/api/cm/reset", {})
+        assert status == 200
+        assert "state" in json.loads(body)
+
+        # Issue 12②: POST /api/board must reject non-boolean string "false" with 400
+        code, _ = _req_expect_status(base + "/api/board", {"c_board_connected": "false"})
+        assert code == 400
+        code, _ = _req_expect_status(base + "/api/board", {"c_board_connected": 0})
+        assert code == 400
+        status, body, _ = _req(base + "/api/board", {"c_board_connected": True})
+        assert status == 200 and json.loads(body)["c_board_connected"] is True
+
+        # Issue 12①: Oversized Content-Length (> 1 MiB) rejected with HTTP 413
+        req = urllib.request.Request(
+            base + "/api/switch",
+            data=b"{}",
+            headers={"Content-Type": "application/json", "Content-Length": str(2 * 1024 * 1024)},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            raise AssertionError("Expected HTTP 413 for oversized Content-Length")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 413
+
+        # Issue 12③: Online 2816 EEPROM writes/imports/resets blocked with 409 while CPU clock is running
+        _req(base + "/api/preset", {"exp": 1})
+        _req(base + "/api/switch", {"name": "KDP", "value": 0})
+        _, body, _ = _req(base + "/api/button", {"button": "KQD"})
+        running_st = json.loads(body)
+        assert running_st["running"] is True
+        seq_before = running_st["state_seq"]
+
+        for endpoint, payload in (
+            ("/api/cm/write", {"addr": 0x70, "hex": "00000055"}),
+            ("/api/cm/import", {"replace_all": False, "rows": [{"addr": 0x70, "hex": "00000055"}]}),
+            ("/api/cm/reset", {}),
+        ):
+            code, _ = _req_expect_status(base + endpoint, payload)
+            assert code == 409
+
+        # Stop via CLR -> state_seq monotonically increases -> CM write now succeeds & returns synced state
+        _, body, _ = _req(base + "/api/button", {"button": "CLR"})
+        clr_st = json.loads(body)
+        assert clr_st["running"] is False
+        assert clr_st["state_seq"] > seq_before
+
+        status, body, _ = _req(base + "/api/cm/write", {"addr": 0x70, "hex": "00000055", "label": "SYNCED"})
+        assert status == 200
+        write_res = json.loads(body)
+        assert write_res["state"]["state_seq"] > clr_st["state_seq"]
+
+        # Issue 9: Monotonic state_seq survives /api/reset
+        _, body, _ = _req(base + "/api/reset", {})
+        reset_st = json.loads(body)
+        assert reset_st["state_seq"] > write_res["state"]["state_seq"]
+
+        # Verify frontend invariants for Issues 9, 10, 11, 12 in app.js & index.html
+        web_dir = Path(__file__).resolve().parents[1] / "src/experiment_cpu/web"
+        app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+        index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+        assert "setInterval" not in app_js
+        assert "pollInFlight" in app_js and "actionEpoch" in app_js and "lastAppliedSeq" in app_js
+        assert "/api/tick" not in app_js
+        assert "state.t1_pulse_id > lastT1PulseId" in app_js
+        assert "clampScopeToViewport" in app_js
+        assert "scopeUnit.getBoundingClientRect()" in app_js
+        assert "if (res.state) applyState(res.state)" in app_js
+        assert '<svg class="cable-overlay" id="cableOverlay"></svg>' in index_html
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_camera_zoom_and_shortcut_behavior(tmp_path: Path) -> None:
+    """Verify proportional wheel/pinch zoom, clamping, resize preservation, and keyboard shortcuts."""
+    web_dir = Path(__file__).resolve().parents[1] / "src/experiment_cpu/web"
+    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = (web_dir / "styles.css").read_text(encoding="utf-8")
+
+    assert "wheelZoomFactor" in app_js and "classifyShortcut" in app_js
+    assert "gesturechange" in app_js and "resizeCamera" in app_js
+    assert "overscroll-behavior: none;" in styles_css
+    assert "touch-action: none;" in styles_css
+
+    jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
+    node = shutil.which("node")
+    if not jsc.is_file() and not node:
+        return
+
+    camera_url = (web_dir / "camera.js").resolve().as_uri()
+    script = tmp_path / "check_camera.mjs"
+    script.write_text(
+        f"""
+import {{
+  MAX_WHEEL_STEP,
+  clampCamera,
+  classifyShortcut,
+  computeScaleBounds,
+  fitCamera,
+  resizeCamera,
+  wheelZoomFactor,
+  zoomAroundPoint,
+}} from {json.dumps(camera_url)};
+
+function assert(cond, msg) {{
+  if (!cond) throw new Error(msg);
+}}
+function approx(a, b, eps = 1e-6) {{
+  if (Math.abs(a - b) > eps) throw new Error(`expected ${{a}} ~= ${{b}}`);
+}}
+
+// 1. Trackpad small deltas must zoom gently (never 11% jump per tick)
+const tiny = wheelZoomFactor({{ deltaY: -2, deltaX: 0, deltaMode: 0, ctrlKey: false }});
+assert(tiny > 1.0 && tiny < 1.01, `tiny wheel delta too sensitive: ${{tiny}}`);
+
+// 2. Horizontal-only / horizontal-dominant non-pinch swipes must not zoom
+assert(wheelZoomFactor({{ deltaY: 0, deltaX: 25, deltaMode: 0, ctrlKey: false }}) === 1, "deltaY=0 zoomed");
+assert(wheelZoomFactor({{ deltaY: 1, deltaX: 20, deltaMode: 0, ctrlKey: false }}) === 1, "horizontal swipe zoomed");
+
+// 3. Mouse wheel zoom in & out are symmetric inverses and comfortable per notch
+const wheelIn = wheelZoomFactor({{ deltaY: -100, deltaX: 0, deltaMode: 0, ctrlKey: false }});
+const wheelOut = wheelZoomFactor({{ deltaY: 100, deltaX: 0, deltaMode: 0, ctrlKey: false }});
+assert(wheelIn > 1.12 && wheelIn < 1.22, `mouse wheel step out of range: ${{wheelIn}}`);
+approx(wheelIn * wheelOut, 1.0);
+
+// 4. Firefox line mode (deltaMode=1) matches typical notch feel
+const ffIn = wheelZoomFactor({{ deltaY: -3, deltaX: 0, deltaMode: 1, ctrlKey: false }});
+assert(ffIn > 1.10 && ffIn < 1.22, `firefox line step out of range: ${{ffIn}}`);
+
+// 5. Trackpad pinch (ctrlKey=true) is smooth and Ctrl+notched-mousewheel is capped
+const pinch = wheelZoomFactor({{ deltaY: -2, deltaX: 8, deltaMode: 0, ctrlKey: true }});
+assert(pinch > 1.01 && pinch < 1.03, `pinch step unexpected: ${{pinch}}`);
+const ctrlWheel = wheelZoomFactor({{ deltaY: -120, deltaX: 0, deltaMode: 0, ctrlKey: true }});
+approx(ctrlWheel, Math.exp(MAX_WHEEL_STEP));
+
+// 6. Dynamic scale bounds stay below fit on small viewports
+const smallBounds = computeScaleBounds(500, 420, 1040, 1380);
+assert(smallBounds.min < smallBounds.fit, "min scale must allow zooming out past fit");
+
+// 7. zoomAroundPoint pins the point under cursor and clamps off-screen drift
+const start = fitCamera(1440, 820, 1040, 1380);
+const ax = 680, ay = 390;
+const worldX = (ax - start.tx) / start.scale;
+const worldY = (ay - start.ty) / start.scale;
+const zoomed = zoomAroundPoint(start, start.scale * 1.5, ax, ay, 1440, 820, 1040, 1380);
+approx((ax - zoomed.tx) / zoomed.scale, worldX, 1e-4);
+approx((ay - zoomed.ty) / zoomed.scale, worldY, 1e-4);
+const lost = clampCamera({{ scale: 1.0, tx: 99999, ty: -99999 }}, 1440, 820, 1040, 1380);
+assert(lost.tx < 1440 && lost.ty + 1380 > 0, "suitcase drifted off-screen");
+
+// 8. resizeCamera preserves zoom & center when zoomed in, re-fits when in fit view
+const resizedFit = resizeCamera(start, 1440, 820, 1000, 700, 1040, 1380, true);
+const expectedFit = fitCamera(1000, 700, 1040, 1380);
+approx(resizedFit.scale, expectedFit.scale);
+const oldCenterX = (720 - zoomed.tx) / zoomed.scale;
+const resizedZoom = resizeCamera(zoomed, 1440, 820, 1200, 760, 1040, 1380, false);
+approx(resizedZoom.scale, zoomed.scale);
+approx((600 - resizedZoom.tx) / resizedZoom.scale, oldCenterX, 1e-4);
+
+// 9. Keyboard shortcuts: Cmd/Ctrl +/-/0, plain +/-/0, Chinese IME code, Cmd+R not CLR, modal guard
+assert(classifyShortcut({{ metaKey: true, code: "Equal", key: "=" }}) === "zoom_in", "Cmd+=");
+assert(classifyShortcut({{ metaKey: true, shiftKey: true, code: "Equal", key: "+" }}) === "zoom_in", "Cmd+Shift+=");
+assert(classifyShortcut({{ ctrlKey: true, code: "NumpadAdd", key: "+" }}) === "zoom_in", "Ctrl+NumpadAdd");
+assert(classifyShortcut({{ metaKey: true, code: "Minus", key: "-" }}) === "zoom_out", "Cmd+-");
+assert(classifyShortcut({{ ctrlKey: true, code: "Digit0", key: "0" }}) === "zoom_reset", "Ctrl+0");
+assert(classifyShortcut({{ code: "Equal", key: "Process" }}) === "zoom_in", "IME Equal");
+assert(classifyShortcut({{ code: "Minus", key: "-" }}) === "zoom_out", "plain -");
+assert(classifyShortcut({{ code: "Digit0", key: "0" }}) === "zoom_reset", "plain 0");
+assert(classifyShortcut({{ shiftKey: true, code: "Digit0", key: ")" }}) === null, "Shift+0 must not reset");
+assert(classifyShortcut({{ metaKey: true, key: "r", code: "KeyR" }}) === null, "Cmd+R must not fire CLR");
+assert(classifyShortcut({{ ctrlKey: true, key: "r", code: "KeyR" }}) === null, "Ctrl+R must not fire CLR");
+assert(classifyShortcut({{ key: "r", code: "KeyR" }}) === "clr", "plain R fires CLR");
+assert(classifyShortcut({{ key: " ", code: "Space" }}) === "kqd", "plain Space fires KQD");
+assert(classifyShortcut({{ metaKey: true, code: "Equal", key: "=" }}, {{ isFormControl: true }}) === "zoom_in", "Cmd+= works with scope select focused");
+assert(classifyShortcut({{ code: "Equal", key: "=" }}, {{ isFormControl: true }}) === null, "plain = ignored in form control");
+assert(classifyShortcut({{ metaKey: true, code: "Equal", key: "=" }}, {{ modalOpen: true }}) === null, "zoom ignored in modal");
+assert(classifyShortcut({{ key: "Escape", code: "Escape" }}, {{ modalOpen: true }}) === "escape", "Escape closes modal");
+""",
+        encoding="utf-8",
+    )
+
+    cmd = [str(jsc), "-m", str(script)] if jsc.is_file() else [node, str(script)]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"JS camera checks failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+
+
+def test_auxiliary_monitor_hud_markup_and_safety() -> None:
+    """Verify board-external monitor HUD exists, avoids innerHTML, and covers all key registers."""
+    web_dir = Path(__file__).resolve().parents[1] / "src/experiment_cpu/web"
+    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+
+    for dom_id in ("monitorUnit", "btnToggleMonitor", "monBusList", "monRegGrid", "monFlags", "monRamCur", "monRamList"):
+        assert f'id="{dom_id}"' in index_html
+
+    hud_fn = re.search(r"function renderMonitorHud\(\)\s*\{.*?\n\}", app_js, re.S)
+    assert hud_fn is not None
+    body = hud_fn.group(0)
+    assert "innerHTML" not in body
+    for reg in ("DR1", "DR2", "R0", "R1", "R2", "R3", "AR", "PC", "uAR", "IR"):
+        assert f'"{reg}"' in body
+    assert "renderMonitorHud();" in app_js

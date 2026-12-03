@@ -26,8 +26,8 @@ export const JUMPER_META = {
   A_TX5:  { label: "TX5",  kind: "vh", tip: "T4 垂直接 U10，水平上拉至 +5 V" },
   A_TX6:  { label: "TX6",  kind: "vh", tip: "T3 垂直接 U10，水平上拉至 +5 V" },
   A_TX7:  { label: "TX7",  kind: "vh", tip: "T2 垂直接 U10，水平上拉至 +5 V" },
-  A_TX8:  { label: "TX8",  kind: "vh", tip: "A板 TX8: 垂直=A板手动开关控(实验1-4) / 水平=C板微程序控(实验5-6)" },
-  A_TX9:  { label: "TX9",  kind: "lr", tip: "A板 TX9 (SW→BUS): 左位=常通送总线 / 右位=仅在 T4 脉冲送总线" },
+  A_TX8:  { label: "TX8",  kind: "vh", tip: "A板 TX8: 垂直=A板 U1/U2/U5/U7 输出接通(实验1-4) / 水平=A板控制输出三态浮空(插上 C板时须置水平避免总线冲突)" },
+  A_TX9:  { label: "TX9",  kind: "lr", tip: "A板 TX9 (SW→BUS 4针T形座，公共端接 U3 1/19 脚): 左位=常通送总线 / 右位=仅在 T4 脉冲送总线 / 垂直(图2-8顶针 /SW-BUS#)=默认断开板上通路，可由外部 /SW-OE 低有效控制（顶针实板走线待通断实测）" },
   A_TX:   { label: "TX",   kind: "vh", tip: "U9 中断向量驱动。水平接 /P7，垂直接 +5 V 禁止输出" },
   // B-BOARD (15 jumpers)
   B_TX1:  { label: "TX1",  kind: "vh", tip: "B板 TX1 (ALU→BUS): 垂直=三态门受控允许 / 水平=接+5V封锁" },
@@ -42,11 +42,11 @@ export const JUMPER_META = {
   B_TX10: { label: "TX10", kind: "lr", tip: "RAM 片选。左接 CS，右接地经 U14 反相后禁止读写" },
   B_TX11: { label: "TX11", kind: "vh", tip: "B板 TX11 (AR工作方式): 垂直=并行置数 / 水平=计数加一" },
   B_TX12: { label: "TX12", kind: "vh", tip: "B板 TX12 (PC→BUS): 垂直=三态门受控允许 / 水平=接+5V封锁" },
-  B_TX13: { label: "TX13", kind: "vh", tip: "水平跨接 R1H 到 U7 的 TL-L 数据端。TL-R 可经实验接线送入 R1-SR" },
+  B_TX13: { label: "TX13", kind: "vh", tip: "垂直(默认)将 R1H 接至 U7 的 TL-L 数据端(2D)；水平断开 R1H，可经实验接线接入 TL-L-D（悬空为 TTL 高电平 1）" },
   B_TX14: { label: "TX14", kind: "lr", tip: "B板 TX14 (AR时钟选择): 右位=T4打入(默认) / 左位=T3打入" },
   B_TX15: { label: "TX15", kind: "vh", tip: "B板 TX15 (P6 判别源): 垂直=接 INTR 中断请求 / 水平=接 R3 溢出标志 OF(R3=FFH)" },
   // C-BOARD (7 jumpers)
-  C_TX1:  { label: "TX1",  kind: "vh", tip: "MAR6 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
+  C_TX1:  { label: "TX1",  kind: "vh", tip: "MAR6 /Sd。垂直使用板上上拉与 K40 置位，水平断开板上通路并可外接低有效信号" },
   C_TX2:  { label: "TX2",  kind: "vh", tip: "MAR5 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
   C_TX3:  { label: "TX3",  kind: "vh", tip: "MAR4 /Sd。垂直使用板上上拉，水平可外接低有效信号" },
   C_TX4:  { label: "TX4",  kind: "vh", tip: "MAR3 /Sd。垂直使用板上分支逻辑，水平可外接低有效信号" },
@@ -119,6 +119,7 @@ function addJumper(parent, name, x, y, onClick) {
     jmp.appendChild(el("div", "pin p-corner"));
     jmp.appendChild(el("div", "pin p-right"));
   } else {
+    if (name === "A_TX9") jmp.appendChild(el("div", "pin p-top-mid"));
     jmp.appendChild(el("div", "pin p-left"));
     jmp.appendChild(el("div", "pin p-mid"));
     jmp.appendChild(el("div", "pin p-right"));
@@ -303,7 +304,8 @@ export function buildHardwareMachine(bed, handlers) {
 
   // P12..P7 test header block (matching photo crop_C.jpg!) — clickable to open patch wiring panel
   const pHdr = el("div", "pin-header-block patch-trigger", { left: "66px", top: "290px" }, {
-    title: "P12~P7 扩展排针（点击打开实验接线面板，为 MAR6~0 / R0~R2 移位端接入外部信号）",
+    id: "cPatchHeader",
+    title: "P12~P7 扩展排针（点击打开实验接线面板，配置 MAR / 移位 / TL-L / 控制孔飞线）",
   });
   for (let i = 0; i < 6; i++) pHdr.appendChild(el("span"));
   pHdr.addEventListener("click", (e) => {
@@ -572,10 +574,18 @@ export function buildHardwareMachine(bed, handlers) {
 
   bed.appendChild(pcbB);
 
-  // Fixed B <-> A Eurocard 64-Pin Connector
-  const baConn = el("div", "euro-conn ba-fixed");
+  // Clickable B <-> A Eurocard 64-Pin Connector (Click to Plug/Unplug B-BOARD!)
+  const baConn = el("div", "euro-conn ba-toggle", {}, {
+    id: "baConnector",
+    title: "点击此处插拔 B-BOARD（数据通路板）64针排针接口（拔下时 B 板与 C 板一并断电，仅 A 板独立运行）",
+  });
   baConn.appendChild(el("div", "conn-pins"));
-  baConn.appendChild(el("div", "conn-code", {}, { text: "9001-31641C00A · B↔A" }));
+  baConn.appendChild(el("div", "conn-gap"));
+  baConn.appendChild(el("div", "conn-code", {}, { text: "9001-31641C00A · B↔A（点击插拔 B 板）" }));
+  baConn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handlers.onToggleBBoard();
+  });
   bed.appendChild(baConn);
 
   // =========================================================================
@@ -736,7 +746,7 @@ export function buildHardwareMachine(bed, handlers) {
 
   const pwrPlug = el("div", "power-plug", {}, {
     id: "btnPowerPlug",
-    title: "电源插头（点击断电重启实验箱；2816 EEPROM 内容保留）",
+    title: "电源插头（点击断电重启：清除易失寄存器与 RAM，保留机械开关、跳线、板卡插接、实验飞线与 2816 EEPROM）",
   });
   pwrPlug.addEventListener("click", (e) => {
     e.stopPropagation();

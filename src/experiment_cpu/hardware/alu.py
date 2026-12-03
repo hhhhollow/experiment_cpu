@@ -42,6 +42,10 @@ class ALUResult:
     cn8_bar: int   # Final carry-out from high 74LS181 (U2), active-low
     carry_out: int # Active-high carry flag (1 when cn8_bar == 0)
     desc: str
+    f_x: int = 0          # Unknown bitmask for F[7:0]
+    cn4_bar_x: int = 0    # 1 if Cn+4_bar is unknown ('X')
+    cn8_bar_x: int = 0    # 1 if Cn+8_bar is unknown ('X')
+    carry_out_x: int = 0  # 1 if carry_out is unknown ('X')
 
 
 def alu_4bit_74ls181(a: int, b: int, s: int, m: int, cn_bar: int) -> tuple[int, int]:
@@ -131,4 +135,120 @@ def alu_8bit(a: int, b: int, s: int, m: int, cn: int) -> ALUResult:
         cn8_bar=cn8_bar,
         carry_out=0 if cn8_bar else 1,
         desc=desc,
+    )
+
+
+def _alu_8bit_slice_4val(
+    a: int, b: int, s: int, m: int, cn: int,
+    a_x: int, b_x: int, cn_x: int,
+) -> tuple[int, int, int, int, int, int]:
+    """Exact bit-by-bit 4-value propagation for fixed concrete (s, m)."""
+    s0 = (s >> 0) & 1
+    s1 = (s >> 1) & 1
+    s2 = (s >> 2) & 1
+    s3 = (s >> 3) & 1
+    c_set = (0, 1) if cn_x else (1 if cn else 0,)
+
+    f_val = 0
+    f_x = 0
+    cn4_set: tuple[int, ...] = (0,)
+
+    for i in range(8):
+        a_opts = (0, 1) if ((a_x >> i) & 1) else ((a >> i) & 1,)
+        b_opts = (0, 1) if ((b_x >> i) & 1) else ((b >> i) & 1,)
+        f_possible = 0
+        c_next = 0
+        for ai in a_opts:
+            for bi in b_opts:
+                nbi = 1 - bi
+                g_i = (ai & bi & s3) | (ai & nbi & s2)
+                p_i = ai | (bi & s0) | (nbi & s1)
+                if m:
+                    fi = 1 - (p_i ^ g_i)
+                    f_possible |= 1 << fi
+                    for ci in c_set:
+                        c_next |= 1 << (g_i | (p_i & ci))
+                else:
+                    pg = p_i ^ g_i
+                    for ci in c_set:
+                        f_possible |= 1 << (pg ^ ci)
+                        c_next |= 1 << (g_i | (p_i & ci))
+        if f_possible == 3:
+            f_x |= 1 << i
+        elif f_possible == 2:
+            f_val |= 1 << i
+        c_set = tuple(v for v in (0, 1) if c_next & (1 << v))
+        if i == 3:
+            cn4_set = c_set
+
+    cn4_bar_x = 1 if len(cn4_set) > 1 else 0
+    cn4_bar = 0 if cn4_bar_x else (0 if cn4_set[0] else 1)
+    cn8_bar_x = 1 if len(c_set) > 1 else 0
+    cn8_bar = 0 if cn8_bar_x else (0 if c_set[0] else 1)
+    return f_val, f_x, cn4_bar, cn4_bar_x, cn8_bar, cn8_bar_x
+
+
+def alu_8bit_4val(
+    a: int, b: int, s: int, m: int, cn: int,
+    *,
+    a_x: int = 0, b_x: int = 0, s_x: int = 0, m_x: int = 0, cn_x: int = 0,
+) -> ALUResult:
+    """Bit-accurate 4-value 8-bit 74LS181 ALU model preserving known and unknown ('X') bits."""
+    a &= 0xFF
+    b &= 0xFF
+    s &= 0xF
+    m = 1 if m else 0
+    cn = 1 if cn else 0
+    a_x &= 0xFF
+    b_x &= 0xFF
+    s_x &= 0xF
+    m_x = 1 if m_x else 0
+    cn_x = 1 if cn_x else 0
+
+    if not (a_x or b_x or s_x or m_x or cn_x):
+        return alu_8bit(a, b, s, m, cn)
+
+    if not (s_x or m_x):
+        f_val, f_x, cn4_bar, cn4_bar_x, cn8_bar, cn8_bar_x = _alu_8bit_slice_4val(
+            a, b, s, m, cn, a_x, b_x, cn_x,
+        )
+        entry = ALU_OPS_TABLE[s]
+        desc = entry["logic"] if m else (entry["arith_nc"] if (not cn_x and cn == 0) else entry["arith_c"])
+        if cn_x and not m:
+            desc = f"{entry['arith_nc']} / {entry['arith_c']} (CN=X)"
+        return ALUResult(
+            f=f_val, cn4_bar=cn4_bar, cn8_bar=cn8_bar,
+            carry_out=0 if cn8_bar_x else (0 if cn8_bar else 1),
+            desc=desc,
+            f_x=f_x, cn4_bar_x=cn4_bar_x, cn8_bar_x=cn8_bar_x, carry_out_x=cn8_bar_x,
+        )
+
+    # Unknown control bits (s_x or m_x): merge all concrete (s, m) variants.
+    m_opts = (0, 1) if m_x else (m,)
+    s_opts = [cand for cand in range(16) if ((cand ^ s) & (~s_x & 0xF)) == 0]
+    f_seen_0 = 0
+    f_seen_1 = 0
+    f_x = 0
+    cn4_seen = 0
+    cn8_seen = 0
+    for mc in m_opts:
+        for sc in s_opts:
+            fv, fx, c4, c4x, c8, c8x = _alu_8bit_slice_4val(a, b, sc, mc, cn, a_x, b_x, cn_x)
+            f_x |= fx
+            known = (~fx) & 0xFF
+            f_seen_1 |= fv & known
+            f_seen_0 |= (~fv) & known
+            cn4_seen |= 3 if c4x else (1 << c4)
+            cn8_seen |= 3 if c8x else (1 << c8)
+    f_x |= f_seen_0 & f_seen_1
+    f_val = f_seen_1 & (~f_x & 0xFF)
+    cn4_bar_x = 1 if cn4_seen == 3 else 0
+    cn4_bar = 0 if cn4_bar_x else (1 if cn4_seen == 2 else 0)
+    cn8_bar_x = 1 if cn8_seen == 3 else 0
+    cn8_bar = 0 if cn8_bar_x else (1 if cn8_seen == 2 else 0)
+    return ALUResult(
+        f=f_val, cn4_bar=cn4_bar, cn8_bar=cn8_bar,
+        carry_out=0 if cn8_bar_x else (0 if cn8_bar else 1),
+        desc="ALU(控制未知 X)",
+        f_x=f_x, cn4_bar_x=cn4_bar_x, cn8_bar_x=cn8_bar_x, carry_out_x=cn8_bar_x,
     )

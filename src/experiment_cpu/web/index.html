@@ -24,12 +24,34 @@
         <div class="bakelite-bed" id="bakeliteBed">
           <!-- Procedural C-BOARD, B-BOARD, A-BOARD + Eurocard connectors rendered here -->
         </div>
-
-        <!-- Live SVG probe cable overlay connecting bench oscilloscope to board pins -->
-        <svg class="cable-overlay" id="cableOverlay" viewBox="0 0 1040 1380" preserveAspectRatio="none"></svg>
       </div>
     </div>
   </div>
+
+  <!-- Live viewport-space SVG probe cable overlay connecting bench oscilloscope to board pins -->
+  <svg class="cable-overlay" id="cableOverlay"></svg>
+
+  <!-- Auxiliary Live Status Monitor (outside the board on the left desk margin) -->
+  <aside class="instrument-float monitor-unit" id="monitorUnit" aria-label="状态与寄存器监视">
+    <div class="inst-bezel">
+      <div class="inst-header monitor-header">
+        <span class="inst-brand">状态监视 · 寄存器 / 总线 / RAM</span>
+        <button class="inst-close monitor-toggle" id="btnToggleMonitor" type="button" title="收起/展开状态监视" aria-expanded="true">−</button>
+      </div>
+      <div class="monitor-body" id="monitorBody">
+        <div class="mon-meta" id="monMeta"></div>
+        <div class="mon-sec-title">总线与运算</div>
+        <div class="mon-bus-list" id="monBusList"></div>
+        <div class="mon-sec-title">寄存器</div>
+        <div class="mon-reg-grid" id="monRegGrid"></div>
+        <div class="mon-flags" id="monFlags"></div>
+        <div class="mon-mir hidden" id="monMir"></div>
+        <div class="mon-sec-title">主存 RAM（M2114）</div>
+        <div class="mon-ram-cur" id="monRamCur"></div>
+        <div class="mon-ram-list" id="monRamList"></div>
+      </div>
+    </div>
+  </aside>
 
   <!-- Physical Bench Dual-Trace Oscilloscope (appears ONLY when user clips a probe on a pin) -->
   <div class="instrument-float scope-unit hidden" id="scopeUnit">
@@ -138,10 +160,11 @@
 
   <dialog id="patchDialog" aria-labelledby="patchTitle">
     <div class="inst-header">
-      <strong id="patchTitle">实验接线</strong>
+      <strong id="patchTitle">实验接线与外部扩展电路</strong>
       <button class="inst-close" id="closePatch" aria-label="关闭接线面板">×</button>
     </div>
-    <p>将表中对应跳线拨到水平档，即可接入所选信号。MAR 的 /Sd 输入低电平置位。</p>
+    <p>MAR6~0 与移位/链位输入需将对应跳线拨至水平档；控制观测孔与三态门控（含 A_TX9 垂直时的 /SW-OE）可直接飞线。P1~P15 为高有效输出，/P1~/P15 及 MAR /Sd 为低有效。</p>
+    <div id="externalSection" class="ext-section"></div>
     <div id="patchInputs"></div>
   </dialog>
 

@@ -110,7 +110,8 @@ def test_t4_drives_carry_bus_registers_and_scope():
     m.set_jumper("B_TX2", "vertical")
     m.set_switch("KDP", 0)
     m.press_kqd()
-    assert m.cy == 1
+    # Causally: T4·LDCY clocks U25 at T4+10ns BEFORE /CN+8 falls at T4+38ns, so CY samples pre-edge /CN+8=1 -> CY=0!
+    assert m.cy == 0 and m.cy_x == 0
     assert m.compute_bus().value == 0xFF
     assert m.compute_bus(in_t4_pulse=True).value == 0
     scope = sample_oscilloscope(m, "CN+8", "BUS0", 100)
@@ -165,10 +166,237 @@ def test_scope_long_window_halt_and_capture_limit():
     before = m.get_state()
     scope = sample_oscilloscope(m, "T4", "BUS0", 200_000_000)
     assert scope["halted_in_window"] and not scope["truncated"]
-    assert all(v == 0 for t, v in zip(scope["times_ns"], scope["y1"]) if t > 2e6)
+    assert scope["halted_at_ns"] is not None
+    assert all(v == 0 for t, v in zip(scope["times_ns"], scope["y1"]) if t > scope["halted_at_ns"] + 1e6)
     assert m.get_state() == before
     m.ram.load_bytes(0, [0xA0] * 256)
     scope = sample_oscilloscope(m, "T4", "BUS0", 200_000_000)
     assert scope["truncated"] and not scope["halted_in_window"]
     assert scope["times_ns"][-1] == pytest.approx(scope["captured_ns"])
     assert scope["captured_ns"] < scope["total_ns"]
+
+
+def test_a_tx8_vertical_with_c_board_preserves_c_exclusive_signals_and_models_ttl_conflict():
+    """Issue 1: A_TX8 only tri-states A-board U1/U2/U5/U7; C-board P/DZ/TJ//P7 stay live and shared lines conflict."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+    m.set_jumper("A_TX8", "vertical")  # Forgot to set A_TX8 horizontal with C-board seated!
+    m.ir = 0x03
+    m.uar = 0x03  # 03H: SW->BUS->DR1 (b=1, a=1), TJ=1, P(4), next=50H
+    m.set_sw_byte(0xAA)
+    m.set_switch("KDP", 0)
+
+    entry = m.press_kqd()
+    ctrl = m.get_active_controls()
+    st = m.get_state()
+
+    # Both boards are driving shared control lines -> TTL contention
+    assert ctrl.source == "A+C"
+    assert ctrl.a_c_conflict is True
+    assert ctrl.control_contention is True
+    assert "LDDR1" in ctrl.contention_signals
+    assert "/SW-BUS" in ctrl.contention_signals
+    assert entry["control_contention"] is True
+
+    # Active-high LDDR1 is pulled low (0 & 1 = 0) by unpressed A-board switch -> DR1 failed to load
+    assert ctrl.lddr1 == 0
+    assert m.dr1 == 0x00
+    # Active-low /SW-BUS resolves active (0 | 1 = 1) -> SW still drives BUS!
+    assert ctrl.sw_bus == 1
+    assert m.compute_bus().value == 0xAA
+
+    # C-board exclusive P(4), P4 LED, TJ LED, and TJ halt STILL work despite A_TX8=vertical!
+    assert ctrl.p_field == 4
+    assert ctrl.tj == 1
+    assert st["leds"]["P"]["P4"] == 1
+    assert st["leds"]["TJ"] == 1
+    assert m.uar == 0x53  # P(4) with IR[1:0]=11 branched 50H -> 53H!
+    assert m.running is False
+    assert m.stop_reason == "TJ_HALT"
+
+    # C-board exclusive /P7 still clears INTR and drives U9 vector F0H when A_TX=horizontal
+    m.press_clr()
+    m.press_intr()
+    assert m.intr == 1
+    m.uar = 0x5F  # p=7, ldar=1
+    m.press_kqd()
+    assert m.intr == 0
+    assert "VEC(F0H)" in m.compute_bus().drivers
+
+
+def test_intr_is_asynchronously_cleared_and_suppressed_by_p7():
+    """Issue 2: Backplane /P7 directly drives U25B /2Rd async clear (independent of T4 and A_TX5)."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+
+    # 1. Execute 58H (P=7) so MIR holds P=7; pressing INTR while MIR.p==7 must be suppressed
+    m.uar = 0x58
+    m.press_kqd()
+    assert m.get_active_controls().p_field == 7
+    m.press_intr()
+    assert m.intr == 0
+
+    # 2. Switch A_TX5 horizontal (T4 pulled up to +5V); load a non-P7 MIR, raise INTR,
+    #    then single-step 58H: async /P7 at T2 MUST clear INTR even without a T4 rising edge!
+    m.press_clr()
+    m.set_jumper("A_TX5", "horizontal")
+    m.press_intr()
+    assert m.intr == 1
+    m.uar = 0x58
+    m.press_kqd()
+    assert m.intr == 0
+    # Pressing INTR while MIR still holds P=7 with A_TX5 horizontal remains suppressed
+    m.press_intr()
+    assert m.intr == 0
+
+    # 3. Verify INTR clears immediately at T2 (not delayed until T4) when MIR loads P=7
+    m.set_jumper("A_TX5", "vertical")
+    m.press_clr()
+    m.press_intr()
+    assert m.intr == 1
+    m.uar = 0x58
+    m.press_kqd()
+    rec = m.last_cycle_record
+    assert rec is not None
+    # Pre-T2: INTR still 1; immediately after MIR loads P=7 at T2+REG_CLK_TO_Q_NS: /P7 clears INTR before T3!
+    assert rec.events[0][1].intr == 1
+    t2_end = 2.0 * rec.phase_ns
+    t_clear = next(t for t, s in rec.events if s.intr == 0)
+    assert rec.phase_ns < t_clear < t2_end
+    assert m.intr == 0
+
+
+def test_unplugging_c_board_clears_volatile_registers_and_keeps_eeprom():
+    """Issue 3: Unplugging C-board cuts +5V to uAR/MIR/IR while preserving 2816 EEPROM."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+    custom_word = encode_microinstruction(b=1, a=3, next_addr=0x01)
+    m.set_cm_word(0x70, custom_word, "PERSIST")
+
+    m.set_sw_byte(0x03)
+    m.press_kqd()  # 00H: SW(03H)->IR, uAR->01H, MIR!=0
+    assert m.ir == 0x03 and m.uar == 0x01 and m.mir_word != 0
+
+    # Unplug C-board -> volatile C-board registers power off to 0
+    m.set_c_board_connected(False)
+    st = m.get_state()
+    assert (m.uar, m.ir, m.mir_word) == (0, 0, 0)
+    assert (st["registers"]["uAR"], st["registers"]["IR"], st["registers"]["MIR"]) == (0, 0, 0)
+    assert m.cm[0x70] == custom_word
+
+    # Re-plug C-board -> old pre-unplug MIR must NOT drive the bus
+    m.set_c_board_connected(True)
+    assert m.mir_word == 0
+    assert m.compute_bus().floating is True
+
+
+def test_k40_respects_c_tx1_and_does_not_corrupt_running_stop_reason():
+    """Issue 5: K40 routes through C_TX1 for MAR6 /Sd and never sets stop_reason='K40' while running."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+
+    # C_TX1 vertical (default): K40 -> 0x40
+    m.press_k40()
+    assert m.uar == 0x40 and m.stop_reason == "K40"
+
+    # C_TX1 horizontal (disconnected or tied +5V): K40 clears MAR5..0 and does NOT force MAR6=1
+    m.set_jumper("C_TX1", "horizontal")
+    m.press_k40()
+    assert m.uar == 0x00
+    m.set_patch("MAR6", "+5V")
+    m.press_k40()
+    assert m.uar == 0x00
+    m.set_patch("MAR6", "GND")
+    m.press_k40()
+    assert m.uar == 0x40  # External low still asserts MAR6 /Sd
+
+    # While running=True, pressing K40 must NOT produce contradictory running=True + stop_reason='K40'
+    m.set_patch("MAR6", None)
+    m.set_jumper("C_TX1", "vertical")
+    m.set_jumper("A_TX3", "horizontal")
+    m.set_switch("KDP", 0)
+    m.uar = 0x57
+    m.press_kqd()
+    assert m.running is True and m.stop_reason == "RUNNING"
+    m.press_k40()
+    assert m.uar == 0x40
+    assert m.running is True
+    assert m.stop_reason == "RUNNING"
+
+
+def test_expanded_patch_sources_targets_and_full_board_scope_single_shot():
+    """Issue 6: Active-high P1..P15, IR/BUS sources, custom control targets, full scope probes & single-shot."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+
+    # 1. Active-high P9 feeds R0-SR (opposite polarity to /P9!)
+    m.set_jumper("B_TX3", "horizontal")
+    m.set_patch("R0-SR", "P9")
+    m.r0 = 0x00
+    m.ir = 0x00  # Rd = R0
+    m.set_cm_word(0x60, encode_microinstruction(ldri=1, ys=1, p=9, next_addr=0x61))
+    m.uar = 0x60
+    m.press_kqd()
+    assert m.r0 == 0x80  # P9=1 shifted into R0 MSB!
+
+    # 2. Custom user microcommand: P10 drives LDAR and /P10 drives /F0-BUS (U9)
+    m.set_jumper("A_TX", "vertical")  # Normal /P7 disabled on U9
+    m.set_patch("LDAR", "P10")
+    m.set_patch("/F0-BUS", "/P10")
+    m.set_cm_word(0x61, encode_microinstruction(p=10, next_addr=0x62))
+    m.ar = 0x00
+    m.press_kqd()
+    assert m.ar == 0xF0
+
+    # 3. /IR7 branches MAR6 via C_TX1 horizontal
+    m.set_jumper("C_TX1", "horizontal")
+    m.set_patch("MAR6", "/IR7")
+    m.ir = 0x80  # IR7=1 -> /IR7=0 -> MAR6 preset!
+    m.set_cm_word(0x62, encode_microinstruction(next_addr=0x01))
+    m.press_kqd()
+    assert m.uar == 0x41
+
+    # 4. Full-board scope probes & Single-Shot capture in KDP=1 single-step mode
+    m2 = TrainerMachine()
+    m2.apply_experiment_preset(1)
+    m2.set_jumper("A_TX1", "horizontal")
+    m2.set_jumper("A_TX2", "horizontal")
+    m2.set_jumper("A_TX9", "right")
+    m2.set_sw_byte(0x01)
+    m2.set_switch("L4", 1)  # SW->BUS
+    assert m2.kdp == 1
+    m2.press_kqd()
+    assert m2.running is False
+    shot = sample_oscilloscope(m2, ch1="T4", ch2="BUS0", timebase_ns_per_div=100.0)
+    assert shot["single_shot"] is True
+    assert shot["capture_mode"] == "single_shot"
+    assert max(shot["y1"]) == 1.0 and min(shot["y1"]) == 0.0
+    assert "1" in shot["y2_states"] and "Z" in shot["y2_states"]
+
+    # Probe newly exposed board pins (P9, /SW-BUS, MAR6, R0-SR, TL-R, INTR, OF)
+    shot_extra = sample_oscilloscope(m, ch1="P10", ch2="MAR6", timebase_ns_per_div=100.0)
+    assert shot_extra["ch1"] == "P10" and shot_extra["ch2"] == "MAR6"
+    assert sample_oscilloscope(m2, ch1="/SW-BUS", ch2="R0-SR", timebase_ns_per_div=100.0)["y1"][0] == 0.0
+
+    # Unknown probe raises ValueError (no silent rewrite to T4 / CN+8)
+    with pytest.raises(ValueError):
+        sample_oscilloscope(m2, ch1="BAD_PROBE", ch2="T4")
+
+
+def test_scope_early_t1_trigger_on_single_cycle_halt_preserves_t1_pulse():
+    """Issue 7: High-freq CH1=T1 trigger when halting on cycle 0 must NOT clip the T1 pulse."""
+    m = TrainerMachine()
+    m.apply_experiment_preset(6)
+    m.set_jumper("A_TX1", "horizontal")
+    m.set_jumper("A_TX2", "horizontal")
+    m.set_switch("KDP", 0)
+    m.uar = 0x17  # HLT (TJ=1): executes 1 cycle and halts at end of cycle 0!
+    m.running = True
+
+    scope = sample_oscilloscope(m, ch1="T1", ch2="T4", timebase_ns_per_div=100.0)
+    assert scope["y1"][0] == 0.0        # Pre-trigger baseline before T1
+    assert max(scope["y1"]) == 1.0      # T1 pulse fully captured (not clipped to all-0)!
+    t1_rise = next(t for t, v in zip(scope["times_ns"], scope["y1"]) if v > 0.5)
+    t1_fall = next(t for t, v in zip(scope["times_ns"], scope["y1"]) if v < 0.5 and t > t1_rise)
+    assert 140.0 <= t1_rise <= 160.0    # Trigger edge aligned at 1.5 div (150 ns)
+    assert 565.0 <= t1_fall <= 585.0    # 425 ns pulse width (85% of 500 ns phase)

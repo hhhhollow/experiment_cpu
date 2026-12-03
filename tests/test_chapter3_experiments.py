@@ -567,14 +567,20 @@ def test_regression_b_tx9_read_and_a_tx9_t3_write_timing() -> None:
     m.set_switch("CS", 1)
     m.set_switch("WE", 1)
     m.press_kqd()
-    # T3 writes the undriven bus. Outside T3 /WE is high, so SRAM drives
-    # its new zero byte while the pulsed switch buffer also drives AA at T4.
-    assert m.ram.data[0x10] == 0
+    # T3 writes the undriven (Z) bus -> SRAM retains unknown X bits.
+    # At T4+10ns, T4·LDDR1 clocks DR1 BEFORE U3 enables SW->BUS at T4+22ns!
+    assert m.ram.data[0x10] == 0 and m.ram.x_mask[0x10] == 0xFF
     assert set(m.compute_bus(in_t4_pulse=True).drivers) == {"SW", "RAM"}
-    assert m.dr1 == 0
+    assert m.dr1_x == 0xFF
     m.set_jumper("B_TX10", "right")
     m.press_kqd()
-    assert m.dr1 == 0xAA
+    # With A_TX9="right", BUS flashes 0xAA during T4 (book p.53), while DR1 clocked at T4+10ns saw Z -> X
+    assert m.last_t4_bus_value == 0xAA
+    assert m.dr1_x == 0xFF
+    # Switching A_TX9="left" (continuous SW->BUS, book p.53) cleanly latches 0xAA into DR1
+    m.set_jumper("A_TX9", "left")
+    m.press_kqd()
+    assert m.dr1 == 0xAA and m.dr1_x == 0
 
 
 def test_regression_eeprom_persists_across_power_reset() -> None:
@@ -646,7 +652,9 @@ def test_regression_scope_contention_and_stopped_clock() -> None:
     s_bad = sample_oscilloscope(m, ch1="AR0", ch2="BUS0", timebase_ns_per_div=100.0)
     assert s_bad["bus_contention"] is True
     assert "总线冲突" in s_bad["hint"]
-    assert all(v == 0.0 for v in s_bad["y2"])  # SW0=0 wired-AND clamps BUS0 to 0!
+    # SW0=0 contends with RAM BUS0=1 on odd addresses -> 4-value unknown 'X' preserved on conflicting bits!
+    assert "X" in s_bad["y2_states"]
+    assert set(s_bad["y2_states"]) <= {"0", "X"}
 
 
 # ======================================================================
@@ -740,21 +748,34 @@ def test_b_board_74ls299_shift_jumpers_and_tl_chain() -> None:
     m.press_kqd()
     assert m.r0 == 0x03  # rotated MSB into LSB!
 
-    # 3. TL-R feeds the external R1-SR. TX13 routes R1H to TL-L D.
+    # 3. TL-R feeds external R1-SR; B_TX13 vertical (factory default) connects R1H to TL-L 2D.
     m.set_jumper("B_TX3", "vertical")
     m.set_jumper("B_TX5", "horizontal")
     m.set_patch("R1-SR", "TL-R")
-    m.set_jumper("B_TX13", "horizontal")
+    assert m.jumpers["B_TX13"] == "vertical"
     m.r0 = 0x03
     m.r1 = 0x00
+    m.tl_left = 1
     m.set_switch("YS1", 0); m.set_switch("YS0", 1)  # SHR
     _set_ldr(m, 1); m.press_kqd()  # R0 -> 0x01, TL -> 1
     assert m.r0 == 0x01 and m.tl == 1
-    _set_ldr(m, 2); m.press_kqd()  # R1 shifts TL(1) into MSB -> 0x80!
-    assert m.r1 == 0x80
+    _set_ldr(m, 2); m.press_kqd()  # Pre-edge R1H=0 -> tl_left=0; R1 shifts TL(1) into MSB -> 0x80!
+    assert m.r1 == 0x80 and m.tl_left == 0
 
     m.press_kqd()
-    assert m.tl_left == 1  # pre-edge R1H captured on the R1 clock
+    assert m.tl_left == 1  # Pre-edge R1H=1 captured on the R1 clock with B_TX13 vertical!
+
+    # Switching B_TX13 horizontal disconnects R1H from U7 2D (2CK is still clocked by R1):
+    # external patch drives 2D, and open TTL 2D floats HIGH (1).
+    m.set_jumper("B_TX13", "horizontal")
+    m.set_patch("TL-L-D", "GND")
+    m.r1 = 0x80
+    m.press_kqd()
+    assert m.tl_left == 0  # External GND captured despite R1H == 1
+    m.set_patch("TL-L-D", None)
+    m.r1 = 0x00
+    m.press_kqd()
+    assert m.tl_left == 1  # Open TTL 2D floats HIGH (1) on R1 clock, not frozen at 0!
 
 
 def test_b_tx15_interrupt_sequence_and_c_board_tx1_to_tx7() -> None:
@@ -862,9 +883,9 @@ def test_cloned_circuit_oscilloscope_general_behaviors() -> None:
     m.set_switch("KDP", 0)
     m.press_kqd()
     s_sw = sample_oscilloscope(m, ch1="T4", ch2="BUS0", timebase_ns_per_div=100.0)
-    assert s_sw["y2"][0] == 0.0  # Before T4: floating -> 0
-    assert max(s_sw["y2"]) == 1.0  # Pulsed HIGH during T4!
-    assert s_sw["y2"][-1] == 0.0  # Returned to 0 after T4!
+    assert s_sw["y2_states"][0] == "Z"  # Before T4: floating high-Z
+    assert "1" in s_sw["y2_states"] and max(s_sw["y2"]) == 1.0  # Pulsed HIGH during T4!
+    assert s_sw["y2_states"][-1] == "Z"  # Returned to high-Z after T4!
 
     # 4. Fig. 2-9 pull-up holds T4 and the T4-enabled switch bus high.
     m.set_jumper("A_TX5", "horizontal")
